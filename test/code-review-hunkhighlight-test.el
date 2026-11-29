@@ -155,7 +155,7 @@ overlay face at that position."
   (skip-unless (and (fboundp 'treesit-language-available-p)
                     (treesit-language-available-p 'scala)))
   (code-review-hunkhighlight-test--with-hunk
-      '("+import org.scalafmt._"
+      '("+import org.example._"
         "+class Foo(a: Int) {"
         "+  def bar(x: Int): Int ="
         "+    val total = x"

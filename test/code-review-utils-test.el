@@ -121,17 +121,17 @@
   ;; condition" on the embedded unreadable objects).  The parse
   ;; must return property-free strings.
   (let* ((url (propertize
-               "https://github.com/WriterInternal/writer-data-platform/pull/780"
+               "https://github.com/example-org/example-repo/pull/780"
                'lui-raw-text "Zeshan Anwar: two backfill PRs for your eyes"
                'face 'slack-message-output-text))
          (pr (code-review-utils-pr-from-url url)))
     (should (equal pr
                    (a-alist
                     'num "780"
-                    'repo "writer-data-platform"
-                    'owner "WriterInternal"
+                    'repo "example-repo"
+                    'owner "example-org"
                     'forge 'github
-                    'url "https://github.com/WriterInternal/writer-data-platform/pull/780")))
+                    'url "https://github.com/example-org/example-repo/pull/780")))
     (dolist (cell pr)
       (should-not (and (stringp (cdr cell))
                        (text-properties-at 0 (cdr cell)))))))
@@ -141,9 +141,9 @@
 (ert-deftest code-review-utils-test/read-pr-url-kill-ring ()
   "A valid PR URL in the kill ring is passed through unchanged."
   (let ((kill-ring
-         (list "https://github.com/WriterInternal/be.service.billing/pull/1050")))
+         (list "https://github.com/example-org/be.service.example/pull/1050")))
     (should (equal (code-review--read-pr-url)
-                   "https://github.com/WriterInternal/be.service.billing/pull/1050"))))
+                   "https://github.com/example-org/be.service.example/pull/1050"))))
 
 (ert-deftest code-review-utils-test/read-pr-url-valid-manual-entry ()
   "A typed valid PR URL is validated and returned unchanged."
@@ -154,10 +154,10 @@
         (progn
           (fset 'read-string
                 (lambda (_prompt &rest _)
-                  "https://github.com/WriterInternal/be.service.billing/pull/1050"))
+                  "https://github.com/example-org/be.service.example/pull/1050"))
           (fset 'gui-get-selection (lambda (&rest _) nil))
           (should (equal (code-review--read-pr-url)
-                         "https://github.com/WriterInternal/be.service.billing/pull/1050")))
+                         "https://github.com/example-org/be.service.example/pull/1050")))
       (fset 'read-string old-read)
       (fset 'gui-get-selection old-gui))))
 

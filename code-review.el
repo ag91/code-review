@@ -46,7 +46,6 @@
 (require 'code-review-actions)
 (require 'code-review-folding)
 (require 'code-review-browse)
-(require 'code-review-registry)
 (require 'code-review-criteria-regression)
 (require 'code-review-criteria-brief)
 (require 'code-review-criteria-grill)
@@ -365,7 +364,6 @@ plain refreshes of the buffer."
 ;; Run after a Code Review buffer is fully rendered
 (defcustom code-review-post-hook
   '(code-review--post-default-setup
-    code-review-registry--detect
     code-review-browse--after-render)
   "Hook run after the Code Review buffer is fully loaded and rendered."
   :group 'code-review

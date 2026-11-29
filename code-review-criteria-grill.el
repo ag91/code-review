@@ -346,7 +346,7 @@ CRITERION: the checklist row at point, else completing-read."
   (interactive
    (list (code-review-criteria-regression--read-criterion
           (or (bound-and-true-p code-review-repo-worktree)
-              (code-review-registry--repo-dir)))))
+              (code-review-conventions--repo-dir)))))
   (unless (and code-review-repo-worktree
                code-review-criteria-probe-drafter-function)
     (user-error "No probe drafter wired (phase 27 L0): hand-write the \

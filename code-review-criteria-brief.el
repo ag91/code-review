@@ -220,8 +220,8 @@ evidence jump buttons, the P1 budget line, and the loop's ONE
 next action.  Never signals: no worktree or an empty ledger
 renders a one-line hint instead."
   (let* ((worktree (or (bound-and-true-p code-review-repo-worktree)
-                       (and (fboundp 'code-review-registry--repo-dir)
-                            (code-review-registry--repo-dir))))
+                       (and (fboundp 'code-review-conventions--repo-dir)
+                            (code-review-conventions--repo-dir))))
          (criteria (and worktree
                         (code-review-criteria--criteria worktree))))
     (insert (propertize "The brief (phase 27 station 1)"
@@ -310,8 +310,8 @@ user-error pointing at the hand-written path — the phase 27 L0."
 specs/ criteria files — M-x code-review-criteria-insert-template drafts one"))
   (let* ((pr (ignore-errors (code-review-db-get-pullreq)))
          (worktree (or code-review-repo-worktree
-                       (and (fboundp 'code-review-registry--repo-dir)
-                            (code-review-registry--repo-dir)))))
+                       (and (fboundp 'code-review-conventions--repo-dir)
+                            (code-review-conventions--repo-dir)))))
     (unless (and pr worktree)
       (user-error "No review with a worktree at point"))
     (let* ((infos (and (slot-boundp pr 'raw-infos) (oref pr raw-infos)))

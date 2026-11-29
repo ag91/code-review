@@ -166,21 +166,21 @@ untouched in the working tree."
       (should (equal (car res) "review/req-2026-10-10-002"))
       (should (equal (cdr res) '("test/foo-test.el")))
       (should (equal (string-trim
-                      (code-review-registry--git
+                      (code-review-conventions--git
                        dir "rev-parse" "--abbrev-ref" "HEAD"))
                      "review/req-2026-10-10-002"))
-      (let ((names (code-review-registry--git
+      (let ((names (code-review-conventions--git
                     dir "show" "--name-only" "--format=" "HEAD")))
         (should (string-match-p "specs/2026-10-10-002-x.md" names))
         (should (string-match-p "test/foo-test.el" names))
         (should (not (string-match-p "notes-wip.txt" names))))
-      (let ((msg (code-review-registry--git dir "log" "-1" "--format=%B")))
+      (let ((msg (code-review-conventions--git dir "log" "-1" "--format=%B")))
         (should (string-match-p "Invariant-Ref: 2026-10-10-002" msg))
         (should (string-match-p "Regression-Test: test/foo-test.el" msg)))
       ;; the WIP file is still untracked, not committed
       (should (string-match-p
                "?? notes-wip.txt"
-               (or (code-review-registry--git dir "status" "--porcelain")
+               (or (code-review-conventions--git dir "status" "--porcelain")
                    ""))))))
 
 (ert-deftest code-review-criteria-regression-test/req-2026-10-10-002-forge-worktree-commits-the-whole-delta ()
@@ -199,11 +199,11 @@ there, never on the user's own tree)."
       (should (equal (car res) "review/req-2026-10-10-002"))
       (should (string-match-p
                "anything-drafted.txt"
-               (code-review-registry--git
+               (code-review-conventions--git
                 dir "show" "--name-only" "--format=" "HEAD")))
       (should (string-match-p
                "specs/2026-10-10-002-x.md"
-               (code-review-registry--git
+               (code-review-conventions--git
                 dir "show" "--name-only" "--format=" "HEAD"))))))
 
 (ert-deftest code-review-criteria-regression-test/req-2026-10-10-002-existing-branch-refused ()
@@ -224,12 +224,12 @@ blocked by a dangling empty branch."
          (criterion (code-review-criteria-regression-test--criterion dir)))
     (should (null (code-review-criteria-regression--branch-and-commit
                    criterion dir :tests)))
-    (should (null (code-review-registry--git
+    (should (null (code-review-conventions--git
                    dir "rev-parse" "--verify"
                    "refs/heads/review/req-2026-10-10-002")))
     (should (not (equal
                   (string-trim
-                   (code-review-registry--git
+                   (code-review-conventions--git
                     dir "rev-parse" "--abbrev-ref" "HEAD"))
                   "review/req-2026-10-10-002")))))
 

@@ -48,7 +48,7 @@
                          'bodyHTML "<p>s</p>"
                          'createdAt "2026-09-24T09:00:00Z"
                          'comments (a-alist 'nodes nil)))
-         (infos (a-alist 'title "Backfill pepper"
+         (infos (a-alist 'title "Backfill orders"
                          'comments (a-alist 'nodes (list alice))
                          'reviews (a-alist 'nodes (list bob carol))))
          (reviews (a-get-in infos '(reviews nodes)))
@@ -93,11 +93,11 @@ text inserted, HTML rendered, empty bodies get the fallback."
              :owner "foo" :repo "bar" :number 1)))
     (oset pr state "OPEN")
     ;; plain text body
-    (oset pr title "Fix pepper backfill")
+    (oset pr title "Fix orders backfill")
     (oset pr raw-infos (a-alist 'bodyText "The backfill was wrong."))
     (with-temp-buffer
       (code-review-pr-description-insert pr)
-      (should (string-match-p "Fix pepper backfill" (buffer-string)))
+      (should (string-match-p "Fix orders backfill" (buffer-string)))
       (should (string-match-p "The backfill was wrong." (buffer-string))))
     ;; empty body: fallback message
     (oset pr raw-infos (a-alist 'bodyText "" 'bodyHTML ""))
@@ -116,7 +116,7 @@ text inserted, HTML rendered, empty bodies get the fallback."
     (let ((local (code-review-local-diff
                   :owner "local" :repo "myrepo" :number 0 :url nil)))
       (oset local state "LOCAL")
-      (oset local title "Commit 5dc7268 (add pepper)")
+      (oset local title "Commit 5dc7268 (add orders)")
       (with-temp-buffer
         (code-review-pr-description-insert local)
         (should (string-match-p "Commit 5dc7268" (buffer-string)))
@@ -135,12 +135,12 @@ it user-errors instead of exploding."
     (let ((pr (code-review-github-repo
                :owner "foo" :repo "bar" :number 1)))
       (oset pr state "OPEN")
-      (oset pr title "Fix pepper backfill")
+      (oset pr title "Fix orders backfill")
       (oset pr raw-infos (a-alist 'bodyText "The backfill was wrong."))
       (code-review-db--pullreq-create pr))
     (code-review-popup-pr-description)
     (should (string-match-p
-             "Fix pepper backfill"
+             "Fix orders backfill"
              (with-current-buffer code-review-pr-description-buffer-name
                (buffer-string))))
     (should (string-match-p

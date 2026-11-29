@@ -377,11 +377,14 @@ above the deftest otherwise."
 ;;; The migration invariants (dogfood: this repository's own ledger)
 
 (ert-deftest code-review-criteria-home-test/migration-invariants ()
-  "The 30 migrated requirements scan from THIS repository's test
-blocks with the ids, sentences and guard-test names unchanged:
-every criterion id still has an ERT test whose name carries it,
-every block declares its enforcement, and the local index holds
-the priorities."
+  "The 22 surviving migrated requirements scan from THIS
+repository's test blocks with the ids, sentences and guard-test
+names unchanged: every criterion id still has an ERT test whose
+name carries it, every block declares its enforcement, and the
+local index holds the priorities.  (The migrated set was 30; 8
+ids retired with the phase 22 incident registry — 2026-10-01-001
+through -007 and 2026-10-12-004; see Improvements.org,
+\"Rethinking the incident flow\".)"
   (let* ((root (expand-file-name
                 ".."
                 (file-name-directory
@@ -400,7 +403,7 @@ the priorities."
     (should (equal (length (cl-remove-if-not
                            (lambda (id) (string-lessp id "2026-10-16"))
                            ids))
-                   30))
+                   22))
     ;; sorted, unique
     (should (equal (delete-dups (copy-sequence ids)) ids))
     (dolist (req home)

@@ -56,7 +56,7 @@
 ;;  counterpart) stay unmarked — the whole line IS the delta;
 ;;  whitespace-only differences mark nothing (the tokenizer drops
 ;;  whitespace); monster lines are capped before tokenizing (the
-;;  phase 5 litellm incident — notebooks/minified bundles are
+;;  phase 5 big-oss incident — notebooks/minified bundles are
 ;;  data, not reviewable code); oversized middles skip the DP.
 
 ;;; Code:
@@ -78,7 +78,7 @@ includes this: toggling it recomputes on the next render."
   "Line-length cap for intra-line changed-token marking.
 Longer lines (old or new) mark nothing: monster single lines are
 data, not reviewable code (notebooks, minified bundles — the
-litellm phase 5 incident), and capping keeps every per-line cost
+big-oss phase 5 incident), and capping keeps every per-line cost
 bounded no matter what the diff contains."
   :type 'natnum
   :group 'code-review-hunkhighlight)

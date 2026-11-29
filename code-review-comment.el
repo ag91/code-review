@@ -33,7 +33,7 @@
 (require 'code-review-people)
 (require 'markdown-mode)
 (defvar code-review-repo-worktree)             ; code-review-repo.el
-(declare-function code-review-registry--repo-dir "code-review-registry")
+(declare-function code-review-conventions--repo-dir "code-review-conventions")
 
 (defcustom code-review-comment-buffer-name "*Code Review Comment*"
   "Name of comment buffer."
@@ -733,7 +733,7 @@ object; the worktree from the current review."
                              (point-min) (point-max))))))
          (obj code-review-comment-uncommitted)
          (worktree (or code-review-repo-worktree
-                       (code-review-registry--repo-dir))))
+                       (code-review-conventions--repo-dir))))
     (if (not obj)
         (user-error "No comment to turn into a criterion")
       (let* ((path (oref obj path))

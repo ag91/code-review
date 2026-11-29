@@ -54,7 +54,7 @@
 (require 'magit-section)
 (require 'code-review-utils)
 (require 'code-review-criteria)
-(require 'code-review-registry)
+(require 'code-review-conventions)
 (defvar code-review-repo-worktree)         ; code-review-repo.el
 (defvar code-review-auth-login-marker)     ; code-review-github.el
 (defvar code-review-github-host)           ; code-review-github.el
@@ -86,10 +86,13 @@ blanket `git add -A' would sweep unrelated WIP.  Also selects the
 
 (defun code-review-criteria-regression--commit-message (criterion test-files)
   "Commit message for a shipped suite: CRITERION + its TEST-FILES.
-Pure.  Trailers per the phase 22 conventions: `Invariant-Ref'
-always, `Regression-Test' with the drafted test files (best
-effort — an empty suite ships without it and the trailer
-graduates at merge time)."
+Pure.  Two git-native trailers: `Invariant-Ref' always,
+`Regression-Test' with the drafted test files (best effort — an
+empty suite ships without it and the trailer graduates at merge
+time).  Nothing in this package READS them back (the registry
+that did was deleted — see Improvements.org, \"Rethinking the
+incident flow\"); they exist for `git log --format=%(trailers)'
+and for whatever the repository's own tooling does with them."
   (concat
    (format "regression suite for %s (from review)\n\n"
            (plist-get criterion :id))
@@ -120,14 +123,14 @@ Invariant-Ref: %s
 
 (defun code-review-criteria-regression--git-ok (worktree &rest args)
   "Run git ARGS in WORKTREE; non-nil when it exited 0.
-The mutation twin of `code-review-registry--git' (which reads)."
+The mutation twin of `code-review-conventions--git' (which reads)."
   (zerop (apply #'call-process "git" nil nil nil
                 "-C" (directory-file-name worktree) args)))
 
 (defun code-review-criteria-regression--test-files (worktree)
   "The STAGED files matching the test regexp in WORKTREE.
 Reads `git diff --cached --name-only' (call AFTER staging)."
-  (let ((out (code-review-registry--git
+  (let ((out (code-review-conventions--git
               worktree "diff" "--cached" "--name-only")))
     (and out
          (cl-remove-if-not
@@ -138,7 +141,7 @@ Reads `git diff --cached --name-only' (call AFTER staging)."
 
 (defun code-review-criteria-regression--existing-branch-p (worktree branch)
   "Non-nil when BRANCH already exists in WORKTREE."
-  (and (code-review-registry--git
+  (and (code-review-conventions--git
         worktree "rev-parse" "--verify"
         (concat "refs/heads/" branch))
        t))
@@ -168,7 +171,7 @@ it).  MODE selects staging:
                (code-review-criteria-regression--git-ok
                 worktree "add" "-A"))
               ((eq mode :tests)
-               (let* ((status (code-review-registry--git
+               (let* ((status (code-review-conventions--git
                                worktree "status" "--porcelain"))
                       (paths (and status
                                   (append
@@ -325,7 +328,7 @@ window and nothing ships — the read-before-ship step."
   (interactive
    (list (code-review-criteria-regression--read-criterion
           (or (bound-and-true-p code-review-repo-worktree)
-              (code-review-registry--repo-dir)))
+              (code-review-conventions--repo-dir)))
          current-prefix-arg))
   (when criterion-prefix
     (find-file-other-window (plist-get criterion :file))
@@ -339,7 +342,7 @@ branch, commit (trailers), and per context push + stacked PR.
 Separated so the preview prefix is a thin branch above it."
   (let* ((worktree (file-name-as-directory
                     (or (bound-and-true-p code-review-repo-worktree)
-                        (code-review-registry--repo-dir))))
+                        (code-review-conventions--repo-dir))))
          (branch (code-review-criteria-regression--branch-name
                   (plist-get criterion :id)))
          (localp (and (fboundp 'code-review-db-local-pr-p)

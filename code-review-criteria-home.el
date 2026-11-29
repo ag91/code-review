@@ -66,7 +66,7 @@
 (require 'cl-lib)
 (require 'subr-x)
 (require 'code-review-utils)
-(require 'code-review-registry)
+(require 'code-review-conventions)
 (require 'code-review-criteria)
 
 (defvar code-review-repo-worktree)         ; code-review-repo.el
@@ -144,7 +144,7 @@ spaces.  Result: (:id :title :sentence :paths :fns :enforcement
                 (cond
                  ((string= k "ears") (push v ears))
                  ((string= k "covers")
-                  (dolist (p (code-review-registry--split-values v))
+                  (dolist (p (code-review-conventions--split-values v))
                     (push p covers)))
                  ((string= k "covers-fn") (push v fns))
                  ((string= k "enforcement") (setq enforcement v))
@@ -328,7 +328,7 @@ filtered by `code-review-criteria--test-file-p', capped by
 `code-review-criteria-home-max-test-files'.  nil on any failure
 (a failed scan reads as no criteria, never as a signal)."
   (ignore-errors
-    (let ((out (code-review-registry--git
+    (let ((out (code-review-conventions--git
                 repo "ls-files" "--cached" "--others"
                 "--exclude-standard")))
       (when out
@@ -353,6 +353,14 @@ the primary test, siblings may extend it.  Sorted by id."
                           (file-attributes full))
                          0)))
           (cond
+           ;; `git ls-files --cached' also lists a file DELETED in the
+           ;; working tree but not staged: reading it would signal and
+           ;; (the scan being ignore-errors'd as a whole) wipe the
+           ;; ENTIRE ledger for one missing file.  Skip it, loudly.
+           ((not (file-readable-p full))
+            (code-review-utils--log
+             "code-review-criteria"
+             (format "test file skipped (listed but unreadable): %s" file)))
            ((> size code-review-criteria-home-max-test-bytes)
             (code-review-utils--log
              "code-review-criteria"
@@ -577,7 +585,7 @@ signals; returns the index path or nil."
   "Set REQ's PRIORITY in the LOCAL index (durable tool state,
 never test source) and return the updated plist.  Never signals."
   (let ((repo (or (bound-and-true-p code-review-repo-worktree)
-                  (code-review-registry--repo-dir))))
+                  (code-review-conventions--repo-dir))))
     (when (and repo (plist-get req :id))
       (code-review-criteria-home--index-set
        repo (plist-get req :id) :priority priority))
@@ -835,11 +843,11 @@ test files first, else the repo's test files."
         (and (derived-mode-p 'code-review-mode)
              (let* ((paths (code-review-criteria--review-paths))
                     (repo (or code-review-repo-worktree
-                              (code-review-registry--repo-dir))))
+                              (code-review-conventions--repo-dir))))
                (and repo paths
                     (cl-remove-if-not
                      #'code-review-criteria--test-file-p paths)))))
-      (let ((repo (code-review-registry--repo-dir)))
+      (let ((repo (code-review-conventions--repo-dir)))
         (and repo (code-review-criteria-home--test-files repo)))))
 
 ;;;###autoload
@@ -862,7 +870,7 @@ review's changed test files (else the repo's)."
              (completing-read "Lift test file: " cands nil t)))
          current-prefix-arg))
   (let* ((repo (or (bound-and-true-p code-review-repo-worktree)
-                   (code-review-registry--repo-dir))))
+                   (code-review-conventions--repo-dir))))
     (if (not (and repo file))
         (user-error "No repository here (worktree or repo root)")
       (let* ((full (expand-file-name file repo))
@@ -977,7 +985,7 @@ survives a sync — the append-only rewrite, never the priority
 clobber).  REPO defaults to the review worktree or the
 repository of `default-directory'."
   (interactive)
-  (let* ((root (or repo (code-review-registry--repo-dir)))
+  (let* ((root (or repo (code-review-conventions--repo-dir)))
          (ids (and root
                    (mapcar (lambda (r) (plist-get r :id))
                            (code-review-criteria-home--criteria root)))))

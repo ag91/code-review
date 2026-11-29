@@ -266,7 +266,7 @@ was called) ALWAYS wins over a stale permanent-local value
                (or (not code-review-repo-worktree)
                    code-review-section-full-refresh?))
       ;; the refresh's network fetches (PR head + base refs) run
-      ;; 3.4s measured on litellm and are pure waste when the
+      ;; 3.4s measured on big-oss and are pure waste when the
       ;; worktree already sits at the (freshly fetched) head oid
       (if (code-review-repo--worktree-current?)
           nil

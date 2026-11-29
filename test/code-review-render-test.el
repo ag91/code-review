@@ -376,7 +376,7 @@ stay visible; TAB-expanding reveals the findings."
   "WHEN a comment body's first element is a <sub> THE SYSTEM SHALL render \
 it without signaling: shr's own `shr-tag-sub' does (forward-char -1) at bol, \
 which is (beginning-of-buffer) at the start of the narrowing \
-(the 2026-11-05 litellm#50080 greptile-badge render kill)."
+(the 2026-11-05 big-oss#50080 greptile-badge render kill)."
   (let ((body (concat "<p dir=\"auto\"><strong><sub><sub>"
                       "<a href=\"https://camo.example/badge\">"
                       "<img src=\"https://camo.example/badge.svg\" "

@@ -54,14 +54,14 @@
 ;; enforcement: test
 (ert-deftest code-review-people/req-2026-11-09-002-name-matching ()
   "WHEN the reviewer searches by name or login THE SYSTEM SHALL match case-insensitively."
-  (let ((people '(("amartin" . "Ana Martin")
+  (let ((people '(("alice" . "Alice Anderson")
                   ("bob" . nil)
                   ("jdoe" . "Jane Doe"))))
-    (should (equal (code-review-people-match people "ana")
-                   '(("amartin" . "Ana Martin"))))
+    (should (equal (code-review-people-match people "ali")
+                   '(("alice" . "Alice Anderson"))))
     ;; case-insensitive both ways
-    (should (equal (code-review-people-match people "ANA MARTIN")
-                   '(("amartin" . "Ana Martin"))))
+    (should (equal (code-review-people-match people "ALICE ANDERSON")
+                   '(("alice" . "Alice Anderson"))))
     ;; login fallback when there is no name
     (should (equal (code-review-people-match people "BOB")
                    '(("bob" . nil))))
@@ -73,12 +73,12 @@
 (ert-deftest code-review-people/req-2026-11-09-002-candidates-carry-login ()
   "WHEN a candidate is completed THE SYSTEM SHALL yield the login."
   (let ((cands (code-review-people-candidates
-                '(("amartin" . "Ana Martin") ("bob" . nil)))))
-    (should (equal (cdr (assoc "Ana Martin (amartin)" cands)) "amartin"))
+                '(("alice" . "Alice Anderson") ("bob" . nil)))))
+    (should (equal (cdr (assoc "Alice Anderson (alice)" cands)) "alice"))
     (should (equal (cdr (assoc "bob" cands)) "bob"))
     (should (equal (code-review-people-login-of
-                    "Ana Martin (amartin)" cands)
-                   "amartin"))
+                    "Alice Anderson (alice)" cands)
+                   "alice"))
     ;; a typed-not-completed pick IS the login
     (should (equal (code-review-people-login-of "someone" cands)
                    "someone"))))

@@ -21,11 +21,11 @@
           "+new\n"
           "+extra\n"))
 
-(defun code-review-budget-test--entry (key risk cost tier &optional mandatory)
+(defun code-review-budget-test--entry (key risk cost tier)
   "A minimal queue ENTRY plist for the pure allocation tests."
   (list :key key
         :assess (list :risk risk :cost cost :tier tier
-                      :reasons (list "stub") :mandatory mandatory)))
+                      :reasons (list "stub"))))
 
 ;;; req-2026-10-29-001: cost-estimation-deterministic
 ;; covers: code-review-budget.el
@@ -55,8 +55,8 @@ added lines — the same diff always costs the same minutes."
 ;; enforcement: test
 (ert-deftest code-review-budget/req-2026-10-29-002-safe-only-from-known-gates ()
   "WHEN a PR's gates are known and green (traceability without
-strong findings, all changed files COLD, no delicate hunk, no
-incident path, cost within the per-PR slot) THE SYSTEM SHALL
+strong findings, all changed files COLD, no delicate hunk, cost
+within the per-PR slot) THE SYSTEM SHALL
 classify it SAFE — and WHEN ANY signal is unknown or red THE
 SYSTEM SHALL classify it ADMIT: unknown risk is never waved
 through."
@@ -69,8 +69,7 @@ through."
                  (code-review-budget--assess
                   code-review-budget-test--diff
                   (list :trace nil :heat-entries heat
-                        :delicate-analyzed t :delicate-hunks nil
-                        :incident-hits 0))
+                        :delicate-analyzed t :delicate-hunks nil))
                  :tier)
                 'safe))
     ;; heat unknown -> admit (honest default)
@@ -78,8 +77,7 @@ through."
                  (code-review-budget--assess
                   code-review-budget-test--diff
                   (list :trace nil :heat-entries nil
-                        :delicate-analyzed t :delicate-hunks nil
-                        :incident-hits 0))
+                        :delicate-analyzed t :delicate-hunks nil))
                  :tier)
                 'admit))
     ;; delicacy never analyzed -> admit
@@ -87,8 +85,7 @@ through."
                  (code-review-budget--assess
                   code-review-budget-test--diff
                   (list :trace nil :heat-entries heat
-                        :delicate-analyzed nil :delicate-hunks nil
-                        :incident-hits 0))
+                        :delicate-analyzed nil :delicate-hunks nil))
                  :tier)
                 'admit))
     ;; a strong trace finding (spec change unbound) -> admit
@@ -98,8 +95,7 @@ through."
                   (list :trace (list (list :kind 'strong :id "x"
                                            :path "a.md"))
                         :heat-entries heat
-                        :delicate-analyzed t :delicate-hunks nil
-                        :incident-hits 0))
+                        :delicate-analyzed t :delicate-hunks nil))
                  :tier)
                 'admit))
     ;; a HOT file -> admit
@@ -109,8 +105,7 @@ through."
                   (list :trace nil
                         :heat-entries '((:path "a.el" :score 9.9
                                                :bucket "HOT"))
-                        :delicate-analyzed t :delicate-hunks nil
-                        :incident-hits 0))
+                        :delicate-analyzed t :delicate-hunks nil))
                  :tier)
                 'admit))))
 
@@ -132,27 +127,10 @@ through."
          (code-review-review-cost-per-100-lines 10.0)
          (a (code-review-budget--assess
              big (list :trace nil :heat-entries nil
-                       :delicate-analyzed nil :delicate-hunks nil
-                       :incident-hits nil))))
+                       :delicate-analyzed nil :delicate-hunks nil))))
     (should (> (plist-get a :cost)
                code-review-review-bounce-minutes))
     (should (eq (plist-get a :tier) 'bounce))))
-
-(ert-deftest code-review-budget/incidents-force-mandatory-admit ()
-  "Incident-touched PRs are `admit' with :mandatory t, even when
-every other signal would make them safe (phase 22: never
-sampleable)."
-  (let ((code-review-review-bounce-minutes 45)
-        (code-review-review-per-pr-minutes 15)
-        (code-review-analysis-delicacy-threshold 0.5)
-        (heat '((:path "a.el" :score 0.1 :bucket "COLD"))))
-    (let ((a (code-review-budget--assess
-              code-review-budget-test--diff
-              (list :trace nil :heat-entries heat
-                    :delicate-analyzed t :delicate-hunks nil
-                    :incident-hits 1))))
-      (should (eq (plist-get a :tier) 'admit))
-      (should (plist-get a :mandatory)))))
 
 ;;; req-2026-10-29-003: admission-fits-the-remaining-balance
 ;; covers: code-review-budget.el
@@ -193,23 +171,6 @@ queue costs a re-rank, never a clawback)."
       (should (equal (mapcar (lambda (e) (plist-get e :key))
                              (plist-get allocs :deferred))
                      '("b" "a"))))))
-
-(ert-deftest code-review-budget/mandatory-admitted-beyond-balance ()
-  "Mandatory (incident) entries are admitted first, even beyond
-the remaining balance; the rest of the queue defers around them."
-  (let* ((m (code-review-budget-test--entry "m" 9.0 30.0 'admit t))
-         (a (code-review-budget-test--entry "a" 1.0 10.0 'admit))
-         (allocs (code-review-budget--allocate
-                  (code-review-budget--rank (list a m))
-                  15.0 (lambda (_) nil))))
-    ;; m is admitted unconditionally and over-runs the balance;
-    ;; nothing is left for a, which defers
-    (should (equal (mapcar (lambda (e) (plist-get e :key))
-                           (plist-get allocs :admit))
-                   '("m")))
-    (should (equal (mapcar (lambda (e) (plist-get e :key))
-                           (plist-get allocs :deferred))
-                   '("a")))))
 
 (ert-deftest code-review-budget/audit-draw-from-safe ()
   "The random audit slice draws SAFE entries for human minutes,

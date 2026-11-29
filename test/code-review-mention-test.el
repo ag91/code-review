@@ -17,7 +17,7 @@ single (data CONTENTS) pair); cached per PR afterwards."
   (code-review-test--with-db
     (let* ((calls 0)
            (pr (code-review-github-repo
-                :owner "WriterInternal" :repo "writer-data-platform" :number 1))
+                :owner "example-org" :repo "example-repo" :number 1))
            (old-ghub (symbol-function 'ghub-query)))
       (fset 'ghub-query
             (lambda (query variables &rest _)
@@ -26,7 +26,7 @@ single (data CONTENTS) pair); cached per PR afterwards."
               (if (= calls 1)
                   (progn
                     (should (equal (cdr (assq 'org variables))
-                                   "WriterInternal"))
+                                   "example-org"))
                     '(data (organization
                             (membersWithRole
                              (nodes ((login . "bob") (name . "B")))
@@ -89,7 +89,7 @@ call."
 member logins and inserts @LOGIN of the selected one."
   (code-review-test--with-db
     (let* ((pr (code-review-github-repo
-                :owner "WriterInternal" :repo "writer-data-platform" :number 1))
+                :owner "example-org" :repo "example-repo" :number 1))
            (old-ghub (symbol-function 'ghub-query))
            (old-complete (symbol-function 'completing-read))
            ;; hermetic against a REAL people cache on disk: serve a
@@ -97,7 +97,7 @@ member logins and inserts @LOGIN of the selected one."
            ;; cache nor starts a network refresh
            (code-review-people--state
             `(:version ,code-review-people--version
-                       :org "WriterInternal"
+                       :org "example-org"
                        :people (("bob" . nil) ("alice" . nil))
                        :fetched-at ,(float-time)
                        :refreshing? nil)))
@@ -128,7 +128,7 @@ user-errors instead of opening an empty require-match completion
 (a batch completing-read would hang on stdin)."
   (code-review-test--with-db
     (let* ((pr (code-review-github-repo
-                :owner "WriterInternal" :repo "writer-data-platform" :number 1))
+                :owner "example-org" :repo "example-repo" :number 1))
            (old-ghub (symbol-function 'ghub-query))
            (old-complete (symbol-function 'completing-read)))
       (fset 'ghub-query

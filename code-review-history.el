@@ -96,7 +96,7 @@ Changing it invalidates the per-repository cache."
 git log is reverse-chronological across refs, so the cap keeps
 the NEWEST commits in the window.  Bounds the log bytes, the
 elisp parse in the child and the cache size: a huge repository
-(litellm: 36k commits in the 12-month window, 16MB of
+(big-oss: 36k commits in the 12-month window, 16MB of
 `--name-only' log) made the child harvest run for minutes and
 the parse is quadratic-ish in the log.  0 disables the cap."
   :group 'code-review-history

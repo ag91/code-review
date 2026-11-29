@@ -654,7 +654,7 @@ Eye-tracking of defect finding shows reviewers scan broadly, then
 LOCK fixations onto the conditions and loops where the defects
 live (Sharif, Falcone & Maletic, ETRA 2012, replicating Uwano et
 al. 2006) - while the phase 10 face set made EVERY literal loud
-(691 of 959 overlays on scalafmt#5264 were constant-face
+(691 of 959 overlays on scala-oss#5264 were constant-face
 literals: the loudest face pointed at the least defect-relevant
 tokens).  Beacon entries RETARGET that emphasis; they add no new
 keyword volume.

@@ -26,8 +26,8 @@
 ;; happens hidden, performed badly by fatigue.  This makes it an
 ;; EXPLICIT allocation problem:
 ;; - RISK MODEL (composition of existing signals, no new harvest):
-;;   phase 14 heat x phase 15 delicacy x phase 22 incident
-;;   annotations x size/complexity, all read from caches the review
+;;   phase 14 heat x phase 15 delicacy x size/complexity, all read
+;;   from caches the review
 ;;   renders already populate — the queue never harvests.  Cost
 ;;   estimation from hunk count/size is deterministic.  The core is
 ;;   pure: `code-review-budget--assess' takes the signals as a plist.
@@ -45,8 +45,7 @@
 ;;   green) with a ONE-KEY approve that leaves an explicit
 ;;   audit-trail comment.  A RANDOM AUDIT SLICE of the safe list
 ;;   still gets human minutes — the calibration check on the risk
-;;   model.  Incident-touched PRs (phase 22) are NEVER sampleable:
-;;   auto-elevated to mandatory human review.  PRs estimated over
+;;   model.  PRs estimated over
 ;;   the bounce threshold leave the queue with a one-key
 ;;   "unreviewable, please split" comment.
 ;;
@@ -76,8 +75,6 @@
 ;; the default when code-review-analysis loads
 (defvar code-review-analysis-delicacy-threshold)
 
-(declare-function code-review-registry--incidents "code-review-registry")
-(declare-function code-review-registry--incident-paths "code-review-registry")
 (declare-function code-review-new-issue-comment "code-review-interfaces")
 (declare-function code-review-start "code-review")
 (declare-function code-review-utils--log "code-review-utils")
@@ -264,17 +261,6 @@ already demands the deep pass.  Pure."
       (list (min 3.0 (+ 1.0 worst))
             (format "delicacy max %.2f" worst)))))
 
-(defun code-review-budget--incident-factor (incident-hits)
-  "Incident factor and reason from INCIDENT-HITS.
-nil = unknown (factor 1.0).  Each hit +0.5, capped at +2.0;
-hits > 0 make the PR MANDATORY human review (phase 22: incident
-paths are never sampleable).  Pure."
-  (cond
-   ((null incident-hits) (list 1.0 "incidents unknown"))
-   ((zerop incident-hits) (list 1.0 "no incidents"))
-   (t (list (+ 1.0 (min 2.0 (* 0.5 incident-hits)))
-            (format "%d incident path(s)" incident-hits)))))
-
 (defun code-review-budget--size-factor (shape)
   "Size/complexity factor and reason from the diff SHAPE.  Pure."
   (let ((added (plist-get shape :added)))
@@ -287,23 +273,20 @@ paths are never sampleable).  Pure."
 (defun code-review-budget--assess (diff signals)
   "Assess one PR whose raw diff is DIFF, given SIGNALS.
 SIGNALS is a plist (:trace FINDINGS :heat-entries ENTRIES-or-nil
-:delicate-analyzed BOOL :delicate-hunks ENTRIES-or-nil
-:incident-hits N-or-nil) — nil members mean \"signal unknown\",
-never \"signal negative\".  Returns a plist (:cost :risk :tier
-:reasons :mandatory :shape :trace).
+:delicate-analyzed BOOL :delicate-hunks ENTRIES-or-nil) — nil
+members mean \"signal unknown\", never \"signal negative\".
+Returns a plist (:cost :risk :tier :reasons :shape :trace).
 
 Tiers: `bounce' (estimated over the split threshold), `safe'
 (low heat, low blast radius, traceability green, fits one ideal
-slot), `admit' (everything else).  Incident hits force tier
-`admit' with :mandatory t.  Unknown signals never make a PR
-safe.  Pure."
+slot), `admit' (everything else).  Unknown signals never make a
+PR safe.  Pure."
   (let* ((shape (code-review-budget--shape diff))
          (cost (code-review-budget--cost shape))
          (trace (plist-get signals :trace))
          (strong (cl-count-if (lambda (f)
                                 (eq (plist-get f :kind) 'strong))
                               (or trace nil)))
-         (hits (plist-get signals :incident-hits))
          (heat-known (not (null (plist-get signals :heat-entries))))
          (heat-low (and heat-known
                         (not (cl-some
@@ -319,12 +302,9 @@ safe.  Pure."
                                    code-review-analysis-delicacy-threshold))
                              (or (plist-get signals :delicate-hunks)
                                  ())))))
-         (mandatory (and hits (> hits 0)))
          (tier (cond
                 ((>= cost code-review-review-bounce-minutes) 'bounce)
-                (mandatory 'admit)
                 ((and (= strong 0)
-                      (and hits (zerop hits))
                       heat-known heat-low
                       del-known del-low
                       (<= cost code-review-review-per-pr-minutes))
@@ -334,16 +314,14 @@ safe.  Pure."
               (plist-get signals :heat-entries)))
          (df (code-review-budget--delicacy-factor
               (plist-get signals :delicate-hunks)))
-         (inf (code-review-budget--incident-factor hits))
          (sf (code-review-budget--size-factor shape))
-         (reasons (append (list (nth 1 sf) (nth 1 hf)
-                                (nth 1 df) (nth 1 inf))
+         (reasons (append (list (nth 1 sf) (nth 1 hf) (nth 1 df))
                           (unless (zerop strong)
                             (list (format "%d strong trace finding(s)"
                                           strong)))))
-         (risk (* (car hf) (car df) (car inf) (car sf))))
+         (risk (* (car hf) (car df) (car sf))))
     (list :cost cost :risk risk :tier tier
-          :reasons reasons :mandatory mandatory
+          :reasons reasons
           :shape shape :trace trace)))
 
 ;;; Pure: ranking and admission
@@ -372,9 +350,6 @@ plist (:admit :audit :safe :deferred :bounce).  Semantics:
 
 - bounced entries never consume budget (they leave the queue
   with the split template);
-- MANDATORY entries (incident paths) are admitted FIRST, even
-  beyond the balance: that over-run is the honest \"risk
-  creation is outpacing verification capacity\" signal;
 - then the risk-ranked ADMIT slice, greedy top-down: an entry
   is admitted only if it still fits the remaining balance, and
   entries that do not fit are DEFERRED, not cherry-picked away;
@@ -389,12 +364,7 @@ Spent minutes are sunk: nothing here reclaims them.  Pure."
         (pcase tier
           (`bounce (push e bounce))
           (`safe (push e safe))
-          (`admit
-           (if (plist-get a :mandatory)
-               (progn
-                 (setq remaining (- remaining (plist-get a :cost)))
-                 (push e admit))
-             (push e deferred))))))
+          (`admit (push e deferred)))))
     ;; greedy fill of the remaining balance, risk order preserved
     ;; (separate accumulation lists: never push onto the list the
     ;; dolist is iterating — the aliasing corrupts both buckets)
@@ -546,55 +516,21 @@ analyzed-and-clean (t car, nil hunks).  Never computes."
      ((eq cached 'missing) (cons nil nil))
      (t (cons t (plist-get cached :hunks))))))
 
-(defvar code-review-budget--current-pr nil
-  "The current review's db row, captured at queue build time.
-The incident signal only fires for rows of THIS repository.")
-
-(defun code-review-budget--incident-hits (pr diff)
-  "Changed paths of PR's DIFF touching its repository's incident paths.
-Computed only when the row's repository is the CURRENT review's
-repository (the phase 22 registry scan is per repo and this
-queue never harvests); nil = unknown otherwise.  Never signals."
-  (when (and diff
-             code-review-repo-worktree
-             code-review-budget--current-pr
-             (equal (oref pr owner)
-                    (ignore-errors (oref code-review-budget--current-pr
-                                         owner)))
-             (equal (oref pr repo)
-                    (ignore-errors (oref code-review-budget--current-pr
-                                         repo))))
-    (ignore-errors
-      (let* ((incidents (code-review-registry--incidents
-                         code-review-repo-worktree))
-             (paths (and incidents
-                         (code-review-registry--incident-paths
-                          incidents)))
-             (n 0))
-        (when paths
-          (dolist (blk (code-review--diff--split-by-files diff))
-            (let ((ids (gethash (car blk) paths)))
-              (when ids
-                (setq n (+ n (length ids)))))))
-        n))))
-
 (defun code-review-budget--signals (pr diff)
   "Composed risk SIGNALS for the db PR row PR from its DIFF.
 Reads ONLY caches the review renders already populate: the phase
-14 heat order table, the phase 15 delicacy cache, the phase 22
-registry scan, and the phase 24 traceability pass (pure, itself
-cached).  A missing signal is nil = unknown."
+14 heat order table, the phase 15 delicacy cache, and the phase
+24 traceability pass (pure, itself cached).  A missing signal is
+nil = unknown."
   (let* ((id (oref pr id))
          (key (and id diff (concat id "|" (md5 diff))))
          (delicate (code-review-budget--delicate-signal pr diff))
          (heat (and (boundp 'code-review-history--order-table) key
-                    (gethash key code-review-history--order-table)))
-         (hits (code-review-budget--incident-hits pr diff)))
+                    (gethash key code-review-history--order-table))))
     (list :trace (code-review-criteria--traceability-run id diff)
           :heat-entries heat
           :delicate-analyzed (car delicate)
-          :delicate-hunks (cdr delicate)
-          :incident-hits hits)))
+          :delicate-hunks (cdr delicate))))
 
 ;;; The queue
 
@@ -665,8 +601,6 @@ count minus the viewed-file count — never a made-up zero."
 `code-review-db-all-unfinished' (one row per PR since phase 21),
 assessed.  Entries already approved or bounced locally are
 EXCLUDED — honest accounting: their decision is recorded."
-  (setq code-review-budget--current-pr
-        (ignore-errors (code-review-db-get-pullreq)))
   (let* ((state (code-review-budget--state-load))
          (decided (append (plist-get state :approved)
                           (plist-get state :bounced))))
@@ -740,7 +674,6 @@ descriptor in Emacs 30's tabulated-list, not a numeric sort key."
 A proper two-element list, NOT a bare (ID . VECTOR) cons: the
 default column sorter reads (cadr A) and aref's the vector."
   (let* ((a (plist-get entry :assess))
-         (mandatory (plist-get a :mandatory))
          ;; phase 35: "meaning left" (LEFT . TOTAL), the same
          ;; importance weight as the beacon — reviewing the two
          ;; hotspot files IS more of the review than eight cold
@@ -753,7 +686,7 @@ default column sorter reads (cadr A) and aref's the vector."
           (vector (plist-get entry :key)
                   (format "%.2f" (plist-get a :risk))
                   (format "%.1f" (plist-get a :cost))
-                  (concat tier (when mandatory "!"))
+                  tier
                   (propertize (format "%.1f of %.1f (%d%% left)"
                                       m-left m-total
                                       (code-review-viewed--percent

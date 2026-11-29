@@ -47,12 +47,12 @@
 (require 'code-review-criteria)
 (require 'code-review-criteria-brief)
 (require 'code-review-criteria-grill)
-(require 'code-review-registry)
+(require 'code-review-conventions)
 (defvar code-review-repo-worktree)         ; code-review-repo.el
 ;; valueless on purpose (AGENTS.md): the owning defcustom lives in
 ;; code-review-local.el, which requires this file's sibling later
 (defvar code-review-local-agent-dispatch-function)
-(declare-function code-review-registry--repo-dir "code-review-registry")
+(declare-function code-review-conventions--repo-dir "code-review-conventions")
 (declare-function agent-shell-prompt-queue "agent-shell-prompt-queue")
 (declare-function agent-shell--shell-buffer "agent-shell")
 (declare-function agent-shell--read-shell-buffer "agent-shell")
@@ -63,8 +63,8 @@ The review buffer's worktree (a detached checkout at the PR head
 for forge PRs — the agent can trash it freely), the repository
 root when no review is open, else the directory of the criterion
 file itself."
-  (let ((fallback (and (fboundp 'code-review-registry--repo-dir)
-                       (code-review-registry--repo-dir))))
+  (let ((fallback (and (fboundp 'code-review-conventions--repo-dir)
+                       (code-review-conventions--repo-dir))))
     (file-name-as-directory
      (or (bound-and-true-p code-review-repo-worktree)
          (and fallback (not (string-empty-p fallback)) fallback)
@@ -352,32 +352,6 @@ path, or nil."
      (format "test/%s-probe-test.el" (plist-get criterion :id))
      worktree)))
 
-(defun code-review-agents-shell-incident-drafter (incident file repo)
-  "The `code-review-registry-drafter-function' reference
-implementation: the agent drafts the incident entry's HUMAN BODY
-into FILE (local registry — the reviewer edits and commits it;
-nothing is posted anywhere)."
-  (code-review-agents-shell--handoff
-   (format
-    "Incident-report work item: fill the HUMAN BODY of the registry \
-entry at %s (working tree %s).
-
-Read the entry's front matter (id, paths, invariant, tests) and \
-write below a `### Human notes' heading: what happened in plain \
-narrative, what invariant it broke, what now guards it, and \
-what a reviewer of the NEXT change to those paths should be \
-suspicious of.  Base it ONLY on the entry metadata and the \
-repository (read the paths, the tests, the history); mark \
-anything you could not verify with TODO.
-
-Do NOT touch the front matter, do NOT commit, do NOT push: the \
-reviewer edits the draft and commits it with the fix.
-
-Entry: %s"
-    file repo (plist-get incident :id))
-   repo
-   (format "the incident draft for %s" (plist-get incident :id))))
-
 (defun code-review-agents-shell-local-dispatcher (prompt repo)
   "The `code-review-local-agent-dispatch-function' reference
 implementation: hand the local review's fix work item (PROMPT)
@@ -401,9 +375,6 @@ when the agent is mid-run, never steals focus."
   (unless (bound-and-true-p code-review-criteria-probe-drafter-function)
     (setq code-review-criteria-probe-drafter-function
           #'code-review-agents-shell-probe-drafter))
-  (unless (bound-and-true-p code-review-registry-drafter-function)
-    (setq code-review-registry-drafter-function
-          #'code-review-agents-shell-incident-drafter))
   (unless (bound-and-true-p code-review-local-agent-dispatch-function)
     (setq code-review-local-agent-dispatch-function
           #'code-review-agents-shell-local-dispatcher)))

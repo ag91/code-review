@@ -209,7 +209,7 @@ the login may simply commit under a different name."
 (ert-deftest code-review-history/log-caps-newest-commits ()
   "`--max-count' bounds the harvest log: git log is
 reverse-chronological across refs, so the cap keeps the newest
-commits.  The litellm incident: 36k commits in the 12-month
+commits.  The big-oss incident: 36k commits in the 12-month
 window, 16MB of `--name-only' log, a minutes-long child parse."
   (let* ((repo (make-temp-file "cr-history-log-" t))
          (git (lambda (&rest args)

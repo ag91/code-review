@@ -11,8 +11,8 @@
 (ert-deftest code-review-search/req-2026-11-09-003-query-builder ()
   "WHEN building a search THE SYSTEM SHALL emit the exact qualifier recipe."
   (let ((as-of (encode-time 0 0 0 9 11 2026 nil nil 0)))
-    (should (equal (code-review-search--query "WriterInternal" "amartin" 5 as-of)
-                   "org:WriterInternal is:pr author:amartin -review:approved state:open created:>=2026-11-04"))
+    (should (equal (code-review-search--query "example-org" "alice" 5 as-of)
+                   "org:example-org is:pr author:alice -review:approved state:open created:>=2026-11-04"))
     ;; a different window shifts the date
     (should (equal (code-review-search--query "acme" "bob" 1 as-of)
                    "org:acme is:pr author:bob -review:approved state:open created:>=2026-11-08"))
@@ -31,7 +31,7 @@
                  (number . 1137)
                  (draft)
                  (created_at . "2026-11-08T10:00:00Z")
-                 (user (login . "amartin"))
+                 (user (login . "alice"))
                  (repository_url . "https://api.github.com/repos/acme/api")))
          (row (code-review-search--parse-item item)))
     (should (equal (plist-get row :key)
@@ -39,7 +39,7 @@
     (should (equal (plist-get row :url)
                    "https://github.com/acme/api/pull/1137"))
     (should (equal (plist-get row :title) "Fix billing retry"))
-    (should (equal (plist-get row :author) "amartin"))
+    (should (equal (plist-get row :author) "alice"))
     (should (equal (plist-get row :number) 1137))
     (should (equal (plist-get row :repo) "acme/api"))
     (should (plist-get row :created-ts))
@@ -108,17 +108,17 @@ cons crashes the sorter far from the row builder (phase 25's trap)."
 (ert-deftest code-review-search/req-2026-11-09-006-url-owner-extraction ()
   "WHEN reading a clone's remote URL THE SYSTEM SHALL extract the org owner."
   (should (equal (code-review-search--url-owner
-                  "https://github.com/WriterInternal/api.git")
-                 "WriterInternal"))
+                  "https://github.com/example-org/api.git")
+                 "example-org"))
   (should (equal (code-review-search--url-owner
-                  "https://github.com/WriterInternal/api")
-                 "WriterInternal"))
+                  "https://github.com/example-org/api")
+                 "example-org"))
   (should (equal (code-review-search--url-owner
-                  "git@github.com:WriterInternal/api.git")
-                 "WriterInternal"))
+                  "git@github.com:example-org/api.git")
+                 "example-org"))
   (should (equal (code-review-search--url-owner
-                  "ssh://git@github.com/WriterInternal/api")
-                 "WriterInternal"))
+                  "ssh://git@github.com/example-org/api")
+                 "example-org"))
   (should (null (code-review-search--url-owner nil)))
   ;; a non-repo remote shape yields nothing sane rather than a crash
   (should (null (code-review-search--url-owner "git@github.com:only"))))
@@ -132,14 +132,14 @@ cons crashes the sorter far from the row builder (phase 25's trap)."
   "WHEN ranking committer emails THE SYSTEM SHALL resolve GitHub
 noreply emails to logins and keep plain emails searchable as-is."
   (should (equal (code-review-search--email->author
-                  "424242+amartin@users.noreply.github.com")
-                 "amartin"))
+                  "424242+alice@users.noreply.github.com")
+                 "alice"))
   (should (equal (code-review-search--email->author
-                  "amartin@users.noreply.github.com")
-                 "amartin"))
+                  "alice@users.noreply.github.com")
+                 "alice"))
   (should (equal (code-review-search--email->author
-                  "amartin@writer.com")
-                 "amartin@writer.com"))
+                  "alice@example.com")
+                 "alice@example.com"))
   ;; bot committers are skipped: machine churn is not reviewed
   (should (null (code-review-search--email->author
                  "49699333+dependabot[bot]@users.noreply.github.com")))
@@ -155,11 +155,11 @@ searchable as-is; only noreply emails resolve to logins."
   (let ((code-review-search-max-authors 3))
     (should (equal (code-review-search--rank-authors
                     (append
-                     (make-list 4 "bjones@writer.com")
-                     (make-list 3 "424242+amartin@users.noreply.github.com")
-                     (make-list 2 "carol@writer.com")
+                     (make-list 4 "bob@example.com")
+                     (make-list 3 "424242+alice@users.noreply.github.com")
+                     (make-list 2 "carol@example.com")
                      '("ignored@users.noreply.github.com")))
-                   '("bjones@writer.com" "amartin" "carol@writer.com")))))
+                   '("bob@example.com" "alice" "carol@example.com")))))
 
 (ert-deftest code-review-search/req-2026-11-09-007-rank-authors-cap ()
   "WHEN there are more committers than the cap THE SYSTEM SHALL

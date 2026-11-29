@@ -17,6 +17,34 @@ changing anything in the `code-review-section-*` render files, and
 update it whenever a phase moves forward or a new gotcha is
 discovered.
 
+## Anonymization (hard rule)
+
+This checkout is a PUBLIC fork and `Improvements.org` / `AGENTS.md`
+ship with it, so no private identifier may appear in any tracked
+file: no employer or org name, no internal repository, service,
+dataset or model name, no colleague handle or real name, and no
+third-party repository named as a review target (naming a PR you
+reviewed identifies your activity there).
+
+- Use the neutral placeholders already in the tree: `example-org`,
+  `example-repo`, `be.service.example`, `example.com`, `big-oss`,
+  `scala-oss`, `oss-tool`, and the `alice`/`bob`/`carol` people
+  fixtures.  Anonymize the NAME, never the SHAPE the code asserts
+  on: a dotted repo name stays dotted, a scala import stays a scala
+  import, a dbt-style path stays a dbt-style path.
+- Upstream authorship is not private: `wandersoncferreira`,
+  `luskwater`, this package's own copyright/author lines, and
+  dependency names (`magit`, `emacs`, `dash`, `closql`, `ghub`)
+  stay as they are.
+- Cite evidence by SHAPE, not by name: "a 36k-commit OSS repo", "a
+  PR whose diff packs megabyte single lines", "a 400KB-diff PR
+  stored six times".  The numbers carry the lesson; the repo name
+  adds nothing but exposure.
+- Sweep before you finish: `git grep -n -i -E '<the identifiers you
+  know>'` over tracked files must come back empty.  New prose is the
+  easy place to leak — a phase write-up or a field report quotes
+  buffer names and PR titles verbatim.
+
 ## Layout
 
 | File | Role |
@@ -38,13 +66,13 @@ discovered.
 | `code-review-hunkhighlight.el` | phase 10 + 20: tree-sitter semantic hunk faces (reusable on any magit diff buffer) — the ENGINE: reconstruct, parse, merge the general/test/security/BEACON query lists with per-entry condition-range classification (`--entry-conds`/`--entry-face`), the flat `--cache-key`, the treesit-optional `--region`, `--apply` overlays |
 | `code-review-hunkhighlight-queries.el` | the per-language treesit query VOCABULARIES + faces: general (phase 10), test-file, security source/sink lists (phase 20a; sparse by design), and the phase 20b BEACON list (conditions captured as @_cond, comparison operators and literals in `(STRONG . DIM)` cons mappings: strong inside conditions and in test files, dim outside) |
 | `code-review-hunkhighlight-intraline.el` | phase 20c: intra-line changed-token marks — grammar-free tokenizer, token-LCS alignment, raw-hunk `-`/`+` block pairing, underline face on exactly the changed tokens of modified added lines (line/token caps; pure-add and whitespace-only pairs unmarked) |
-| `code-review-registry.el` | phase 22 incident registry: commit TRAILERS (Incident/Invariant-Ref/Regression-Test/Paths) are the source of truth, the `incidents/` markdown is GENERATED from them (`code-review-registry-generate`); one bounded `git log` trailer scan + byte-capped `incidents/*.md` fallback, cached per (REPO . HEAD); incident paths feed the phase 15 hunk badge (`:incidents` score ingredient, `N incident(s)` reason) and `[N incident(s)]` file-heading tags, the phase 5 dead-code never-flag, and the phase 16 dossier jump lines; keyword detection (`code-review-registry--detect` in `code-review-post-hook`) prompts ONCE per PR to tag the review (`code-review-incident-tag`: PR-prefilled paths); 2026-10-12: the entry is written to the LOCAL registry and OPENED FOR FILLING — never posted as an out-of-context PR comment (the reviewer shares the report where it has context), with `code-review-registry-drafter-function` drafting the human body when wired; `code-review-install-conventions` appends the idempotent sentinel-marked AGENTS.md block |
+| `code-review-conventions.el` | the repository CONVENTIONS this mode reads and writes, plus the shared low-level primitives of the criteria stack: one bounded `git` runner (`--git`), the interactive repo resolver (`--repo-dir`), and the two parsers (`--split-values`/`--first-value` for comma/newline value lists, `--parse-front-matter` for YAML-shaped front matter).  `code-review-install-conventions` appends the idempotent sentinel-marked conventions block to the repo's AGENTS.md (v4 today; a version bump REPLACES an older block in place, byte-capped by `code-review-conventions-max-file-bytes`) — the virality mechanism by which AI agents author `;;; req-` blocks and test tags themselves.  HISTORY: this is what remains of `code-review-registry.el` (the phase 22 incident registry, DELETED 2026-11-28: the write side was never used once, the read side had no data — see Improvements.org, "Rethinking the incident flow"); the old `code-review-registry--*` primitive names are gone |
 | `code-review-criteria.el` | phase 23 criteria engine: criteria files (default `specs/*.md`, EARS shape, stable date-numbered req IDs `YYYY-MM-DD-NNN`) matched against a change's paths; ONE bounded `git ls-files --cached --others --exclude-standard` pass (criteria are drafted BEFORE the commit, so untracked-but-not-ignored files count; output UNSORTED); `--covers-p` declared exact/parent-dir match with undeclared text/base-name fallback (declared-but-uncovering never falls back); `--enforce-local` (`criteria-required`: nil/warn/require, require REFUSES the local review); the EARS `--template`/`insert-template` (paths prefilled from the diff) and `criteria-draft` calling the soft `criteria-generate-function` AI hook (never implemented by the mode).  Phase 24: the TRACEABILITY pass (`--traceability`/`--traceability-run`: req-IDs of the diff's criteria files vs req-ID tags in the diff's TEST hunks, strong/hint findings, capped, cached per (PR, diff), never signals) and COMMENT-TO-CRITERION (`--from-comment` + the ordered `code-review-criteria-submit-strategies` chain — PR-attached agent, push to the PR branch, suggestion block, or `local` for the unversioned solo model — plus the greppable verdict SIDECAR always).  Phase 27 slice: the REVIEWER-SIDE drafter hook `code-review-criteria-drafter-function` (no login probe — the drafter/transport split; fires inside the `local` strategy AFTER the ledger file lands, so a drafter failure never loses the criterion).  Phase 27: the requirement plist carries the front-matter `:priority` (P1..P3) |
-| `code-review-agents-shell.el` | phase 27 REFERENCE DRAFTER: the agent hook implementations over agent-shell (soft dependency, fboundp-probed, never required).  `code-review-agents-shell-drafter` (criterion → regression suite, draft-not-push) plus the station drafters: brief (station 1, criteria FILES into the worktree), grill (station 4's semantic cross-check — ledger edits as an ANSWER, never file edits), probe (review-by-execution: one falsifiable test at a predictable path), incident (the registry entry's human body).  Each is a pure prompt builder + a thin `--handoff` binding `default-directory' to the worktree so agent-shell resolves the session the reviewer started ON the worktree; queued when the agent is mid-run.  Auto-wires ALL the hooks at load only when agent-shell is present and the slots are default-empty (a later user setq wins).  Drafters for other agents are contributor extensions to the same hook contracts |
+| `code-review-agents-shell.el` | phase 27 REFERENCE DRAFTER: the agent hook implementations over agent-shell (soft dependency, fboundp-probed, never required).  `code-review-agents-shell-drafter` (criterion → regression suite, draft-not-push) plus the station drafters: brief (station 1, criteria FILES into the worktree), grill (station 4's semantic cross-check — ledger edits as an ANSWER, never file edits), probe (review-by-execution: one falsifiable test at a predictable path).  Each is a pure prompt builder + a thin `--handoff` binding `default-directory' to the worktree so agent-shell resolves the session the reviewer started ON the worktree; queued when the agent is mid-run.  Auto-wires ALL the hooks at load only when agent-shell is present and the slots are default-empty (a later user setq wins).  Drafters for other agents are contributor extensions to the same hook contracts |
 | `code-review-criteria-brief.el` | phase 27 station 1 — THE BRIEF: the ranked criteria ledger reviewed BEFORE the diff.  Priorities are durable (the criteria file's `priority:` front matter; `--rewrite` is a pure front-matter-only edit; `--set`/`--cycle` write the file), the `d` description popup renders the PANE above the PR's intent (ledger + P1 budget line + the loop's ONE next action, `--next-action`), and `code-review-criteria-max-p1` turns an uneditable P1 list into an UNDER-SPECIFIED-change signal (phase 25's input).  `code-review-criteria-brief-draft` hands the PR's intent to `code-review-criteria-brief-drafter-function` (nil default — the L0 is hand-written criteria) |
 | `code-review-criteria-grill.el` | phase 27 station 4 — THE GRILL (`g`, only AFTER verdicts: attempt first, feedback after) and REVIEW-BY-EXECUTION (`C-c C-p`).  The mechanical grill (`--findings`, pure) reports LEDGER SUGGESTIONS awaiting disposition in the review buffer — `disagreement` ([x] vs the mechanical evidence), `vague` (unfalsifiable wording), `uncovered-p1` — never review comments; `d` dismisses a row (the disposition IS the verification behavior).  The AI grill (`code-review-criteria-grill-drafter-function`) cross-checks semantically (contradictions) in the agent session.  The probe converts a contested criterion to one executable test via `code-review-criteria-probe-drafter-function` and runs it at HEAD and BASE on the phase 17 fake-fix substrate: pass+fail = met, fail = contradicts (flip or emit), pass+pass = bad probe |
 | `code-review-criteria-regression.el` | phase 27 APPROVAL step, `code-review-criteria-request-regression` (C-c C-g): ships an EXPLORED regression draft.  Branches `review/req-<id>` off the current HEAD (the PR head in the detached forge worktree), commits the criteria file + drafted tests with `Invariant-Ref:`/`Regression-Test:` trailers; L0 (local review) stages ONLY criteria + test-matching files (never a blanket add on the user's own tree; a nothing-to-ship run deletes the empty branch again), L1 (GitHub PR) pushes and opens a STACKED PR with base = the contributor's PR branch — the contributor decides, never a push to their branch, never main; GitLab/Bitbucket degrade to L0 with a message.  Interactive criterion: the checklist row at point, else completing-read over the worktree ledger |
-| `code-review-budget.el` | phase 25 review budget: risk-ranked admission and honest accounting over `code-review-db-all-unfinished`.  PURE core (`--assess`: heat x delicacy x incidents x size, cost from hunks/added lines, tiers admit/safe/bounce, incident paths mandatory-admit, unknown signals never make a PR safe) + `--allocate` (bounced consume nothing, mandatory first even beyond the balance, greedy top-down, deferred not cherry-picked, injected audit predicate) + the package's first `tabulated-list-mode` queue view (`code-review-budget-queue`, header reports balance + backlog ratio) with one-key approve-on-gates / bounce posting through `code-review-new-issue-comment`.  Signal assembly NEVER harvests: it reads only the phase 14/15/22/24 caches the renders already populate, and unknown degrades to ADMIT.  Phase 35: the queue's "Meaning" column (`--meaning`: meaning-left weighted exactly like the beacon; a cons entry value is a BUTTON descriptor in Emacs 30's tabulated-list — carry a numeric sort key in a text property + a custom `--meaning-sorter`) |
+| `code-review-budget.el` | phase 25 review budget: risk-ranked admission and honest accounting over `code-review-db-all-unfinished`.  PURE core (`--assess`: heat x delicacy x size, cost from hunks/added lines, tiers admit/safe/bounce, unknown signals never make a PR safe) + `--allocate` (bounced consume nothing, greedy top-down, deferred not cherry-picked, injected audit predicate) + the package's first `tabulated-list-mode` queue view (`code-review-budget-queue`, header reports balance + backlog ratio) with one-key approve-on-gates / bounce posting through `code-review-new-issue-comment`.  Signal assembly NEVER harvests: it reads only the phase 14/15/24 caches the renders already populate, and unknown degrades to ADMIT.  Phase 35: the queue's "Meaning" column (`--meaning`: meaning-left weighted exactly like the beacon; a cons entry value is a BUTTON descriptor in Emacs 30's tabulated-list — carry a numeric sort key in a text property + a custom `--meaning-sorter`) |
 | `code-review-budget-focus.el` | phase 25b follow-up: MEASURED review minutes.  A bounded `buffer-list-update-hook` tracker attributes selected-window focus seconds to the review buffer's pr (buffer-local `code-review-review-buffer-pr-id`; idle gaps over the threshold defcustom are walk-aways, non-review buffers unattributable, flush throttled to 15s into the budget state's `:focus` key).  On finish the MEASURED minutes REPLACE the row's estimated booking (`--finished-today-cost`; estimate = fallback for untracked rows and the queue's ex-ante rank/bounce dial) |
 | `code-review-section-criteria.el` | phase 23 criteria CHECKLIST section (local reviews only, a reading aid — nothing submitted): per-item section class with a `req` slot, `RET` cycling `[ ]/[x]/[!]` in place, ONE-SCANNABLE-LINE rows (id jump button, subject slug, priority token, covered paths as jump buttons into the review's file sections), the full EARS sentence as a TAB-expandable hidden child, `p` cycling the durable P1..P3 priority, the P1-budget warning line, the loop's one-next-action footer (phase 27), and the warn banner when no criteria cover the change |
 | `code-review-local.el` | local diff review (`code-review-review-local-diff`): working tree as a read-only pseudo-PR (state LOCAL).  Phase 25b OUTCOMES: pending local comments (RET works on local rows — they persist on the local row's raw-comments and render inline), `code-review-local-comments-send` (one batched draft-not-push work item to `code-review-local-agent-dispatch-function`; nil = a findings buffer + kill ring), `code-review-local-finish` (stamps finished/finished-at — the budget books the estimated cost — then opens magit-status for the commit); `r` opens the local-aware transient (`code-review-transient-dispatch`) |
@@ -347,7 +375,7 @@ There is no cask/buttercup anymore: tests are plain ERT, run by
 - "Stack overflow in regexp matcher" on a review render is almost
   always a per-line analysis regexp meeting a MEGABYTE single
   line (Jupyter notebook JSON, minified bundles: 500KB in one
-  line; litellm incident, see Improvements.org phase 5).  The
+  line; big-oss incident, see Improvements.org phase 5).  The
   matcher recurses per character.  Any regexp consuming raw
   lines/diff text must cap the line first
   (`code-review-analysis--cap-line`); use plain `string-search`
@@ -556,7 +584,7 @@ There is no cask/buttercup anymore: tests are plain ERT, run by
   lazy-fetches a blob for EVERY historical version of the blamed
   lines — minutes of network fetches inside a SYNCHRONOUS
   `call-process` in the render, which blocks Emacs completely
-  (litellm PR 43310: 60 lines of `proxy_server.py` at the base
+  (big-oss PR 43310: 60 lines of `proxy_server.py` at the base
   branch, >90s and unfinished).  Detect the promisor config and
   skip (`code-review-analysis--partial-clone-p`); the same
   applies to ANY blob-reading git call in a render path.
@@ -565,7 +593,7 @@ There is no cask/buttercup anymore: tests are plain ERT, run by
   long-lived daemon has the restored `.el` loaded and answers
   `fboundp` TRUE: the child dies instantly and its sentinel
   reports a failure that is really a stale-artifact problem (the
-  phase 14 history child "failed" on litellm for exactly this
+  phase 14 history child "failed" on big-oss for exactly this
   reason after code-compass's primitives were restored to the
   `.el` without recompiling).  Verify child-visible
   dependencies from a FRESH batch emacs, never from the daemon.
@@ -735,7 +763,8 @@ There is no cask/buttercup anymore: tests are plain ERT, run by
   call: build the fixture with a single heredoc fast-import
   spanning ALL commits.
 - A truthy cache-miss SENTINEL inside `or` short-circuits the
-  compute and LEAKS the symbol to every consumer (phase 22):
+  compute and LEAKS the symbol to every consumer (the deleted
+  phase 22 incident registry):
   `(or (gethash key cache 'missing) (compute-and-store ...))`
   never falls through — the cache hands back `'missing` itself
   and downstream `dolist`/`gethash` die with
@@ -746,8 +775,8 @@ There is no cask/buttercup anymore: tests are plain ERT, run by
   cached 'missing) (compute-and-store) cached))` whenever the
   cached value may legitimately be nil.
 - A text block ending in a newline splits into a trailing
-  EMPTY line (phase 22): `--parse-trailers` rejected every
-  well-formed commit message because the final `""` element
+  EMPTY line (the deleted phase 22 trailer parser): it rejected
+  every well-formed commit message because the final `""` element
   fell into the `t` branch and nulled the ok flag.  Split with
   OMIT-NULLS (`(split-string s "\n" t)`) whenever empty lines
   are not data — folded-continuation parsers still work,
@@ -755,8 +784,8 @@ There is no cask/buttercup anymore: tests are plain ERT, run by
 - `code-review-section--setup-worktree` gates on
   `code-review-repo-enable`: a render-level test that binds it
   nil (copied from a db-only end-to-end) gets NO worktree, so
-  the analysis engine, hunk badge, incident registry tag and
-  dossier all silently render nothing.  Render-level tests
+  the analysis engine, hunk badge and dossier all silently render
+  nothing.  Render-level tests
   need it at its default `t`; db-field-only tests bind it nil
   to skip the worktree setup.
 - `git ls-files --cached --others --exclude-standard` output
@@ -881,7 +910,7 @@ There is no cask/buttercup anymore: tests are plain ERT, run by
   from your VC provider", the documented false signature of an
   engine error killing the render.
 - Any ERT test whose expectation embeds a date-numbered id
-  generated from TODAY (criteria req ids, incident ids) must
+  generated from TODAY (criteria req ids) must
   compute the date: `(format-time-string "%Y-%m-%d")`.  A
   hardcoded date passes on the day the test is written and
   fails the next day (the criteria draft test bit exactly so:
@@ -1111,7 +1140,7 @@ There is no cask/buttercup anymore: tests are plain ERT, run by
   C-level and unique-tagged: a `<sub>` as a comment body's FIRST
   element hit `shr-tag-sub`'s `(forward-char -1)` at the start of
   the one-char narrowing and signaled `(beginning-of-buffer)` —
-  grep for the tag finds nothing in elisp (2026-11-05, litellm
+  grep for the tag finds nothing in elisp (2026-11-05, big-oss
   #50080).  `code-review--insert-html`/`--html-written-loc` are
   now condition-cased (log the error + body snippet, degrade to
   raw text); if a new shr crash appears, the log entry carries
@@ -1191,24 +1220,9 @@ There is no cask/buttercup anymore: tests are plain ERT, run by
 
 
 
-<!-- code-review-conventions v3 -->
+<!-- code-review-conventions v4 -->
 
 ## Code review conventions
-
-### Incident registry
-
-- Every production incident leaves a REGISTRY ENTRY in the
-  ONE generated `incidents/index.md` and a regression test.
-  The index is GENERATED from commit trailers (`M-x
-  code-review-registry-generate`) — never hand-curated; edit
-  only the human body below an entry's front matter.
-- Fix commits carry the trailers:
-  `Incident: <year-numbered id>`, `Invariant-Ref: <req id>`,
-  `Regression-Test: <test names>`, `Paths: <files the incident
-  touched>`.
-- Changes touching incident paths get ELEVATED review
-  attention (delicacy badge, dossier incidents, review
-  budget).
 
 ### Criteria (requirements)
 
@@ -1218,7 +1232,9 @@ There is no cask/buttercup anymore: tests are plain ERT, run by
   readable with zero tooling; a standardized comment block
   above the test carries the MACHINE KEYS only: `covers:`
   (paths), `covers-fn:` (functions), `enforcement:`
-  (test|runtime|convention), `incident: <id>` tags.
+  (test|runtime|convention), and an optional `incident: <id>`
+  tag naming the entry in YOUR incident tracker when the
+  requirement exists because of one.
 - Every requirement binds to its guard tests: the req id
   appears in the ERT test name (`file/req-<id>-description`)
   and in the `;;; req-<id>:` block header above the primary
@@ -1237,7 +1253,9 @@ There is no cask/buttercup anymore: tests are plain ERT, run by
 
 ### If you are an AI agent working in this repository
 
-- Author req blocks in tests, registry entries and test tags
-  yourself, in the formats above, as part of the change.
-- PRs touching incident paths get elevated review attention.
-<!-- end code-review-conventions v2 -->
+- Author req blocks in tests and test tags yourself, in the
+  formats above, as part of the change.
+- A fix for a production incident leaves a REGRESSION TEST
+  behind, with the incident tracker's id in its `incident:`
+  tag — the test is the durable artifact, not a document.
+<!-- end code-review-conventions v4 -->

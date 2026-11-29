@@ -150,27 +150,23 @@ rebind it locally)."
       (should-not (get-char-property (1- (point)) 'invisible)))))
 
 (ert-deftest code-review-viewed-render-test/new-preserves-heading-annotations ()
-  "NEW adds to the heat, CI and incident annotations rather than replacing them."
+  "NEW adds to the heat and CI annotations rather than replacing them."
   (code-review-viewed-render-test--with-review
     (let ((ci-tag (symbol-function 'code-review-testimpact--file-tag-for))
-          (incident-tag (symbol-function 'code-review-registry--file-tag))
           (code-review-diff-file-order-rules
            '((:match "\\`app\\.el\\'" :tag "HOT"))))
       (unwind-protect
           (progn
             (fset 'code-review-testimpact--file-tag-for
                   (lambda (path) (equal path "app.el")))
-            (fset 'code-review-registry--file-tag
-                  (lambda (path) (when (equal path "app.el") "[2 incident(s)]")))
             (code-review-viewed-render-test--render nil '((files . ("app.el"))))
             (let ((file (code-review-viewed-render-test--file "app.el")))
               (should
                (string-match-p
-                (regexp-quote "[HOT]  [NEW]  [CI-GAME]  [2 incident(s)]")
+                (regexp-quote "[HOT]  [NEW]  [CI-GAME]")
                 (buffer-substring-no-properties
                  (oref file start) (oref file content))))))
-        (fset 'code-review-testimpact--file-tag-for ci-tag)
-        (fset 'code-review-registry--file-tag incident-tag)))))
+        (fset 'code-review-testimpact--file-tag-for ci-tag)))))
 
 ;;; req-2026-10-23-001: hunks start folded
 ;; covers: code-review-section.el, code-review-folding.el

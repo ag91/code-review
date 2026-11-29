@@ -68,7 +68,7 @@
 (require 'subr-x)
 (require 'code-review-utils)
 (require 'code-review-diff)
-(require 'code-review-registry)
+(require 'code-review-conventions)
 
 ;; The render-side glue stays below the db layer (dependency
 ;; order: criteria never requires it).
@@ -158,7 +158,7 @@ FRONT-MATTER is the parsed plist (nil when TEXT opens with no
   (let ((close (and text (string-search "\n---\n" text))))
     (if (and (string-prefix-p "---\n" (or text ""))
              close)
-        (cons (code-review-registry--parse-front-matter
+        (cons (code-review-conventions--parse-front-matter
                (substring text 0 (+ close 5)))
               (substring text (+ close 5)))
       (cons nil (or text "")))))
@@ -192,7 +192,7 @@ consumed by the brief pane and the grill)."
            (list :id id
                  :file file
                  :sentence sentence
-                 :paths (and fm (code-review-registry--split-values
+                 :paths (and fm (code-review-conventions--split-values
                                  (plist-get fm :paths)))
                  :priority (and (member prio '("P1" "P2" "P3")) prio)
                  :text text)))))
@@ -208,7 +208,7 @@ Filtered by `code-review-criteria-file-regexp', capped by
 `code-review-criteria-max-entries'.  nil on any failure (a
 failed scan reads as no criteria, never as a signal)."
   (ignore-errors
-    (let ((out (code-review-registry--git
+    (let ((out (code-review-conventions--git
                 repo "ls-files" "--cached" "--others"
                 "--exclude-standard")))
       (when out
@@ -438,7 +438,7 @@ skeleton is EARS-shaped, with the changed paths of the review
 at point prefilled when in one.  Rename the `new-requirement'
 slug to the requirement's subject.  Return the file's path
 (the caller decides whether to visit it)."
-  (let* ((root (or repo (code-review-registry--repo-dir)))
+  (let* ((root (or repo (code-review-conventions--repo-dir)))
          (paths (unless repo (code-review-criteria--review-paths))))
     (unless root (user-error "No repository here (worktree or repo root)"))
     (let* ((id (code-review-criteria--next-id root))
@@ -694,7 +694,7 @@ through to the next strategy."
       (let* ((file (plist-get criterion :file))
              (rel (file-relative-name file worktree))
              (branch (string-trim
-                      (or (code-review-registry--git
+                      (or (code-review-conventions--git
                            worktree "rev-parse" "--abbrev-ref" "HEAD")
                           ""))))
         (and (not (string-empty-p branch))

@@ -229,15 +229,15 @@ Return its directory (with trailing slash)."
     (should-not (code-review-analysis--references repo "my-fun"))))
 
 (ert-deftest code-review-analysis/imports-are-not-similarity-signal ()
-  ;; scalafmt-shaped noise: PRs adding test files "match" existing
+  ;; scala-oss-shaped noise: PRs adding test files "match" existing
   ;; ones through import boilerplate alone.  Import/package lines
   ;; are structural, not duplication signal.
   (let* ((contents
           (list (cons "cli/CliOptionsTest.scala"
-                      "import org.scalafmt._\nimport org.scalafmt.config._\nimport org.scalafmt.util._\nimport munit.FunSuite\nimport java.io.File\nimport scala.collection.mutable\n")))
+                      "import org.example._\nimport org.example.config._\nimport org.example.util._\nimport munit.FunSuite\nimport java.io.File\nimport scala.collection.mutable\n")))
          (index (code-review-analysis--index-contents contents 4))
          (refs (make-hash-table :test #'equal))
-         (block "diff --git a/FileHeaderTest.scala b/FileHeaderTest.scala\n--- a/FileHeaderTest.scala\n+++ b/FileHeaderTest.scala\n@@ -0,0 +1,6 @@\n+import org.scalafmt._\n+import org.scalafmt.config._\n+import org.scalafmt.util._\n+import munit.FunSuite\n+import java.io.File\n+import scala.collection.mutable\n")
+         (block "diff --git a/FileHeaderTest.scala b/FileHeaderTest.scala\n--- a/FileHeaderTest.scala\n+++ b/FileHeaderTest.scala\n@@ -0,0 +1,6 @@\n+import org.example._\n+import org.example.config._\n+import org.example.util._\n+import munit.FunSuite\n+import java.io.File\n+import scala.collection.mutable\n")
          (res (code-review-analysis--analyze-one-file
                index refs "FileHeaderTest.scala" block)))
     ;; without the boilerplate filter these 6 import lines would
@@ -272,7 +272,7 @@ Return its directory (with trailing slash)."
           (lambda (path block)
             (nth 1 (code-review-analysis--analyze-one-file
                     nil refs path block)))))
-    ;; scalafmt shape: new *Test class with no references
+    ;; scala-oss shape: new *Test class with no references
     (should (null (funcall analyze "FileHeaderTest.scala"
                            "diff --git a/FileHeaderTest.scala b/FileHeaderTest.scala\n--- a/FileHeaderTest.scala\n+++ b/FileHeaderTest.scala\n@@ -0,0 +1,1 @@\n+class FileHeaderTest {\n")))
     ;; pytest shape: test_* function with no references
@@ -283,9 +283,9 @@ Return its directory (with trailing slash)."
                             "diff --git a/Foo.scala b/Foo.scala\n--- a/Foo.scala\n+++ b/Foo.scala\n@@ -0,0 +1,1 @@\n+class Foo {\n")
                    '(("Foo" "Foo.scala" 1))))))
 
-;;; Megabyte single lines must not kill the analysis (litellm bug)
+;;; Megabyte single lines must not kill the analysis (big-oss bug)
 
-;; Real case: BerriAI/litellm PR 43042.  The cookbook notebooks pack
+;; Real case: example-owner/big-oss PR 43042.  The cookbook notebooks pack
 ;; half a megabyte into ONE line; `--normalize-line' string-mask
 ;; regexp recurses per character and the regexp matcher died with
 ;; "Stack overflow in regexp matcher", which surfaced as "Got an
@@ -361,7 +361,7 @@ analyze without the regexp stack overflow."
 
 (ert-deftest code-review-analysis/run-contains-compute-failure ()
   "A failing compute is logged and reported as no findings.
-It must NEVER bubble into the render chain: the litellm incident
+It must NEVER bubble into the render chain: the big-oss incident
 surfaced an analysis bug as \"error from your VC provider\" with
 no review buffer at all."
   (code-review-test--with-db
@@ -581,7 +581,7 @@ whose lines are days old."
   "A promisor/partial clone skips the hunk blame entirely: the
 blame of an old, frequently-modified file lazy-fetches a blob
 per historical version and blocked the render for minutes
-(litellm PR 43310: 60 lines of proxy_server.py at the base, over
+(big-oss PR 43310: 60 lines of proxy_server.py at the base, over
 90 seconds of network fetches).  Age/ownership ingredients are
 absent, the rest of the score still works."
   (let* ((repo (code-review-analysis-test--make-repo

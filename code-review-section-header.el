@@ -39,8 +39,7 @@
 (require 'magit-diff)
 (require 'cl-lib)
 
-;; the budget estimate line (phase 25b); valueless defvar on purpose
-(defvar code-review-budget--current-pr)
+;; the budget estimate line (phase 25b)
 (declare-function code-review-budget--assess "code-review-budget")
 (declare-function code-review-budget--signals "code-review-budget")
 (declare-function code-review-diff--stats "code-review-diff")
@@ -182,8 +181,7 @@ survivability rule)."
       (let* ((pr (code-review-db-get-pullreq))
              (diff (and pr (slot-boundp pr 'raw-diff) (oref pr raw-diff))))
         (when (and pr diff (not (string-empty-p diff)))
-          (let* ((code-review-budget--current-pr pr)
-                 (a (code-review-budget--assess
+          (let* ((a (code-review-budget--assess
                      diff (code-review-budget--signals pr diff)))
                  (balance (code-review-budget--remaining)))
             (magit-insert-section

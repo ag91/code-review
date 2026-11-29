@@ -246,7 +246,7 @@ DONE (implementation notes):
   (between Commits and Files changed).  Only inserted when there
   are findings; clearly marked "(heuristic)"; jump buttons to
   worktree files.
-- PERFORMANCE (measured on litellm #41667, 11k files):
+- PERFORMANCE (measured on big-oss #41667, 11k files):
   - NEVER grep the packed base tree: =git grep <rev>= inflated every
     blob and froze the user's live daemon for 106 s (C-g incident —
     this is unacceptable, see Gotchas in AGENTS.md).  Candidate
@@ -257,8 +257,8 @@ DONE (implementation notes):
   - References: ONE batched =git grep= for all definition names
     (was one grep per name: 46 greps).  2 s.
   - Hard caps: 250 probes, 100 candidate files, 3 MB index budget.
-  - Total worst case ~3.7 s synchronous (litellm-sized repo);
-    small repos are instant.  Findings on the real litellm PR:
+  - Total worst case ~3.7 s synchronous (big-oss-sized repo);
+    small repos are instant.  Findings on the real big-oss PR:
     similar=0 dead=36 dangling=1 (the 36 possibly-dead defs on an
     AI-authored PR is a useful heuristic on its own).
 - SELF-MATCHES: diff files are NOT excluded from candidates (a PR
@@ -277,7 +277,7 @@ DONE (implementation notes):
   afterwards.  Async idle-sliced rendering or an on-demand
   keybinding are possible follow-ups if this ever feels slow.
 
-TUNING (scalafmt#5264 review, 2026-09-20): on a real scala PR
+TUNING (scala-oss#5264 review, 2026-09-20): on a real scala PR
 the raw heuristics produced noise, and three rules fixed it:
 
 - "possibly dead: FileHeaderTest/FileHeaderConfigTest" was a
@@ -296,15 +296,15 @@ the raw heuristics produced noise, and three rules fixed it:
   additions: new =code-review-analysis-min-covered-ratio= (0.1)
   also requires the match to cover a fraction of the file's
   added lines.
-- Verified on the real scalafmt worktree (analysis cache reset +
+- Verified on the real scala-oss worktree (analysis cache reset +
   rerun in the daemon): before 6 similar + 2 dead; after
   3 similar (11-16% coverage, FileHeaderConfigTest only) and
   0 dead.  The remaining 3 are munit-scaffolding-shaped; raise
   the ratio defcustom to 0.2 to silence them if still noisy.
 
-** Bugfix: megabyte single lines killed the render (litellm incident)
+** Bugfix: megabyte single lines killed the render (big-oss incident)
 
-BerriAI/litellm PR 43042: opening the PR died with "Got an error
+example-owner/big-oss PR 43042: opening the PR died with "Got an error
 from your VC provider" and no buffer.  The log said
 =(error "Stack overflow in regexp matcher")=.  Triage (batch
 emacs against a copy of the db + the real worktree) pinpointed
@@ -330,7 +330,7 @@ Fixes (both regression-tested):
   failing analysis is LOGGED and reported as no findings.  It
   must never take the review buffer down with it.
 
-Verified live: litellm#43042 renders fully (237 sections, 5
+Verified live: big-oss#43042 renders fully (237 sections, 5
 files, 14 hunks, analysis section present, 3 fringe thread
 markers), batch acceptance on all three stored db rows of the PR
 green, 103/103 ERT.
@@ -493,7 +493,7 @@ above remain open.
   regexp, idempotent registration, file/line/comment jumps incl.
   truncated hashes and out-of-body lines, email scan).  Full
   suite 77/77.  Verified live in the daemon on
-  writer-data-platform#762: file anchor lands on the exact file
+  example-repo#762: file anchor lands on the exact file
   section, =R366= on the real diff line, =discussion_r= on the
   matching id, =browse-url= dispatch end-to-end, and
   =code-review-open-pr-at-point= from a scratch email buffer; no
@@ -515,8 +515,8 @@ SLACK CLICK POISONED THE DB (2026-09-25 incident, fixed).
   owner/repo/num/url — and =emacsql-escape-scalar= encodes
   scalars with =prin1-to-string=, so the INSERT wrote the entire
   property payload (15-49MB of printed slack state) into the
-  pullreq columns.  Six such rows accumulated (PR 780 "pepper"
-  x3, PR 794 "pine" x2, PR 1295 x1); the db file ballooned to
+  pullreq columns.  Six such rows accumulated (PR 780 "orders"
+  x3, PR 794 "example" x2, PR 1295 x1); the db file ballooned to
   672MB.  Every later read of a poisoned row (=read= on the
   stored text) died at the first embedded =#<buffer ...>=.
   The click itself created the row and immediately read it back
@@ -896,7 +896,7 @@ TUNING (first user review, same day):
   ="\\`[a-z_]"= for plain variables vs
   ="\\`[A-Z_][A-Z0-9_]*\\'"= for constants.
 
-SCALA + LITERALS (scalafmt#5264 review, 2026-09-20):
+SCALA + LITERALS (scala-oss#5264 review, 2026-09-20):
 
 - SCALA queries added (all validated against the installed
   grammar, capture-exercised, node names probed first): def /
@@ -913,7 +913,7 @@ SCALA + LITERALS (scalafmt#5264 review, 2026-09-20):
   has NO =number= node — that error only surfaces at capture
   time, compile is happy; the per-entry condition-case added
   earlier now contains such mistakes).
-- Verified on the real =*Code Review: scalameta/scalafmt#5264*=
+- Verified on the real =*Code Review: example-scala/scala-oss#5264*=
   buffer (safe path: =code-review-hunkhighlight-magit-buffer=
   walks existing sections, no rebuild, no comment loss): 959
   overlays (691 constant / 208 variable / 31 type / 22 function
@@ -960,14 +960,14 @@ use a dedicated =code-review-constant-face=: =dark violet= bold
 on light frames, =MediumPurple1= bold on dark ones — distinct
 from the keyword purple and the function-name blue, and
 customizable via =M-x customize-face=.  Both live buffers were
-repainted (scalafmt: 691 constants, code-review#8: 13).  This
+repainted (scala-oss: 691 constants, code-review#8: 13).  This
 exposed a cache flaw: cached ranges carry RESOLVED faces, so a
 face/query change silently repainted the OLD faces until the
 buffer-local cache was cleared.  Fix: the cache key now hashes
 the language's query+face defcustom entries together with the
 hunk body, so any customization invalidates the cache
 automatically.
-TYPESCRIPT + TSX (writer-data-platform#762 review, 2026-09-21):
+TYPESCRIPT + TSX (example-repo#762 review, 2026-09-21):
 
 - Queries symmetric to the scala set, all capture-exercised
   against BOTH =libtree-sitter-typescript= and
@@ -992,7 +992,7 @@ TYPESCRIPT + TSX (writer-data-platform#762 review, 2026-09-21):
   =expect=/=assert= callees get =code-review-test-face= (they
   are plain call expressions, no dedicated grammar nodes).
 - Verified live on =*Code Review:
-  WriterInternal/writer-data-platform#762*= (the same PR that
+  example-org/example-repo#762*= (the same PR that
   exposed the 11b wash bug): its =.e2e.test.ts= hunk shows
   =comparedColumns= as a variable, the SQL =template_string=s
   as constants and =expect= with the test face — 13 overlays.
@@ -1049,7 +1049,7 @@ VERSION-EXCLUSIVE:
   pipeline produces const/var/fn/kw faces on a sample text.
   On the Emacs 31 machine nothing changes (pass-through); run
   =make test= there to confirm.
-- SQL and YAML support (writer-data-platform PR 795): SQL is
+- SQL and YAML support (example-repo PR 795): SQL is
   performance-shaped — table references and dbt =ref()/source()=
   model names in type face, DDL/selected/WHERE/ON/GROUP/ORDER
   columns in variable face, clause keywords in keyword face, and
@@ -1258,7 +1258,7 @@ render runs entirely through owned washers over plain diff text:
   except the public =magit-diff-wash-diffs-hook= run.
 - Verified: 11 files / 28 hunks / 1422 painted / 0 unpainted /
   0 raw headers, bots 40/30 hidden, 12 folded; re-render
-  identical; user's live litellm buffer healthy; ERT 35/35.
+  identical; user's live big-oss buffer healthy; ERT 35/35.
 - POST-MORTEM (2026-09-21, three days after "done"): the owned
   entry regex was a mis-transcription of magit's -- the optional
   backreference group =\\(?:\\(?2:.+?\\) \\2\\)?= was dropped, so
@@ -1267,7 +1267,7 @@ render runs entirely through owned washers over plain diff text:
   washer returned nil on the very first block,
   =magit-wash-sequence= stopped, and the entire diff landed as
   raw, uncolored text.  Renames made it obvious (the first raw
-  block in the user's writer-data-platform#762 review), but
+  block in the user's example-repo#762 review), but
   EVERY file was affected on any fresh render.  The "verified 0
   raw headers" claim above was fooled by stale in-memory/native
   code in the daemon (the pre-11b adviced washers were still
@@ -1303,7 +1303,7 @@ make/shell escaping — "Unmatched (" is what you get).
 Verified: all 13 files load, classification tag renders from
 the new home, fresh render 11 files / 28 hunks / 1,481 painted
 / 0 unpainted, bots 45/34 hidden, 13 folded; re-render
-identical; live litellm buffer healthy; ERT 35/35.
+identical; live big-oss buffer healthy; ERT 35/35.
 
 CORRECTION (2026-09-19): the verification above was partly a
 LIE.  =code-review-diff.el= on disk had only the two
@@ -1364,7 +1364,7 @@ the description reaction toggle now records the cursor
 position like the other two contexts.
 Verified: engine add/delete upserts checked on synthetic
 alists; fresh render 11 files / 28 hunks / 1,481 painted /
-0 unpainted, re-render identical; live litellm buffer healthy;
+0 unpainted, re-render identical; live big-oss buffer healthy;
 ERT 35/35; no source references to the deleted fns remain;
 stale daemon bindings fmakunbound.
 
@@ -1426,7 +1426,7 @@ comment.el, reactions.el, code-review.el).
 
 Verified live on this repo's own diff (7 files / 36 hunks / 461
 painted / 0 unpainted): render, re-render via =G= (re-runs git
-diff), difftastic range, guards 5/5, ERT 35/35, litellm buffer
+diff), difftastic range, guards 5/5, ERT 35/35, big-oss buffer
 healthy.
 
 Hard-won gotchas (all bit during implementation):
@@ -1879,7 +1879,7 @@ review-specific orchestration lives here.
     =code-review-history-focus-hide-cold= (default nil).
     =code-review-history-reset= re-harvests on demand.
   - VERIFIED LIVE on the open local review of
-    writer-data-platform: 12-month harvest (553KB cache),
+    example-repo: 12-month harvest (553KB cache),
     15 changed files ranked; top entries exactly the phase's
     use case — =_marts.yml= HOT "top 1% churn (143 revisions);
     17 authors; main dev: Laurence Bird" first,
@@ -1894,11 +1894,11 @@ review-specific orchestration lives here.
     test= happily runs; =search-forward= searches LITERALLY
     (probe bug, not a render bug).
 
-NOTE (phase 15 incident, litellm PR 43310, 2026-09-26): the
+NOTE (phase 15 incident, big-oss PR 43310, 2026-09-26): the
 harvest now CAPS the log at
 =code-review-history-max-commits= (default 5000, newest first —
 git log is reverse-chronological across refs; 0 disables).
-litellm puts 36k commits in the 12-month window (16MB of
+big-oss puts 36k commits in the 12-month window (16MB of
 =--name-only= log): the child's git log itself is fast (2s,
 trees only), but the parse and the metrics hash grow with it.
 With the cap the whole harvest is 0.4s / 9344 files / 1.6MB
@@ -2012,7 +2012,7 @@ Tuning/caveats: heat punishes actively-developed healthy modules
 (keep scores normalized and windowed); bot commits in history
 (renovate, dependabot, ...) count as churn — optionally filter
 with =code-review-bot-author-regexp=; expect one tuning round
-(phase 5 scalafmt precedent).
+(phase 5 scala-oss precedent).
 
 * Phase 15 — Hunk delicacy score and delicate-hunk navigation :STATUS:done:
 
@@ -2105,8 +2105,8 @@ ingredients (a partial clone simply scores without them).  The
 forge PRs; local reviews are exact.  TEST COVERAGE was deferred
 to phase 17, where the touched-def list is needed anyway.
 
-NOTE (litellm PR 43310, 2026-09-26): the design's PARTIAL CLONE
-GOTCHA bit for real, and twice.  (1) The litellm clone is a
+NOTE (big-oss PR 43310, 2026-09-26): the design's PARTIAL CLONE
+GOTCHA bit for real, and twice.  (1) The big-oss clone is a
 promisor =blob:none= clone; blaming 60 lines of
 =proxy_server.py= at =main= walks the file's whole history,
 lazy-fetching one blob per historical version — over 90 seconds
@@ -2133,7 +2133,7 @@ compass-gated skips).  Daemon: local commit review of 9e3e6a8
 =*Code Review: ag91/code-review#3*= (6 files / 10 hunks / 1
 badge / 1 list entry / cycling to the section.el hunk).
 
-Verification (litellm PR 43310, 2026-09-26): after the
+Verification (big-oss PR 43310, 2026-09-26): after the
 partial-clone guard + the recompiled code-compass =.elc=, the
 PR re-renders from the stored diff in 7.9s (4 files / 20 hunks),
 the blame skip is logged once, the one delicate entry
@@ -2180,7 +2180,7 @@ Gotchas (phase 15):
   frequently-modified file lazy-fetches a blob for EVERY
   historical version of the blamed lines — minutes of network
   fetches inside a SYNCHRONOUS =call-process= in the render
-  (litellm 43310: =proxy_server.py= at =main=, 60 lines, >90s
+  (big-oss 43310: =proxy_server.py= at =main=, 60 lines, >90s
   and still going when the user killed the session).  Detect the
   promisor config and skip the blame
   (=code-review-analysis--partial-clone-p=); the same applies to
@@ -2720,7 +2720,7 @@ Use case — what this catches in review:
 
 Caveats: monorepos and renames are noisy (code-maat's git2 log
 format and =--no-renames= guidance applies); threshold tuning
-expected (phase 5 scalafmt precedent).
+expected (phase 5 scala-oss precedent).
 
 DONE [2026-09-29]:
 
@@ -2905,7 +2905,7 @@ section; short version:
   replicating Uwano et al. 2006).  Our current queries
   highlight definitions and names; the defect-relevant
   constructs carry NO face, while EVERY literal does: on
-  scalafmt#5264, 691 of 959 overlays (72%) were constant-face
+  scala-oss#5264, 691 of 959 overlays (72%) were constant-face
   literals — the loudest face points at the least
   defect-relevant tokens.
 - SECURITY PRIMING BEATS CHECKLISTS: merely asking reviewers to
@@ -3052,7 +3052,7 @@ volume:
   eye-tracking fixation target.
 - Literals OUTSIDE conditions (log strings, ordinary args,
   config values) drop to a DIMMER variant or stay plain; a
-  defcustom picks.  Expected effect: the scalafmt 691-overlay
+  defcustom picks.  Expected effect: the scala-oss 691-overlay
   constant wall shrinks hard, and the survivors are the ones
   worth reading.
 - EXCEPTION: test files keep the strong literal face
@@ -3189,7 +3189,7 @@ the two answer different questions on different availability
 - GUARDS: pure-add lines (no old counterpart) get no marking
   (the whole line is the delta); whitespace-only differences
   mark nothing; CAP the line length before tokenizing
-  (megabyte-line regexp stack overflow — the litellm phase 5
+  (megabyte-line regexp stack overflow — the big-oss phase 5
   incident; tokenizing is per line and cheap once capped).
 - Defcustom gate (=code-review-hunkhighlight-intra-line=);
   the ranges cache key must include it.
@@ -3215,7 +3215,7 @@ the two answer different questions on different availability
     itself — the reconstruct stays the new-side-only shape the
     cache and apply already understand.
   - Guards as designed: =-intra-line-max-length= (2000; the
-    litellm megabyte-line incident) and
+    big-oss megabyte-line incident) and
     =-intra-line-max-tokens= (250): over-budget MIDDLES mark
     NOTHING (a code/docstring mismatch caught before shipping
     — the fallback originally marked ALL middle tokens, which
@@ -3270,7 +3270,7 @@ the two answer different questions on different availability
 - File size: =hunkhighlight.el= is already 872 lines (AGENTS.md
   offender); extracting the per-language query defcustoms
   into their own file is likely part of the work.
-- Expect one tuning round (phase 5 scalafmt precedent): the
+- Expect one tuning round (phase 5 scala-oss precedent): the
   first security vocabulary WILL over- or under-shoot.
 
 
@@ -3302,8 +3302,8 @@ bloat.
   =description= holds the url strings (37/105); =title= holds
   bodyHTML; =host= holds the titles (99/105); =sha= holds the
   local worktree path on local rows; =url= holds linked-issues
-  (never set: 0/105).  The pandoc#10850 row literally reads:
-  description = "https://github.com/jgm/pandoc/pull/10850",
+  (never set: 0/105).  The oss-tool#10850 row literally reads:
+  description = "https://github.com/example-owner/oss-tool/pull/10850",
   title = "<p dir=...bodyHTML...", host = "Preserve attributes
   on HTML paragraphs", replies = "OPEN".
 - CONSEQUENCES:
@@ -3345,7 +3345,7 @@ mints a fresh uuid row on EVERY open; reuse exists only for
 saved-unfinished rows (resume), and the saved pool is empty.
 The 48 github rows are 11 distinct PRs; 37 rows are redundant,
 and of the ~11MB db, ~10MB is render-cache dead weight
-(pandoc's 400KB diff is stored 6 times).
+(oss-tool's 400KB diff is stored 6 times).
 
 Fix: opening a forge PR deletes the existing rows for the same
 =(owner repo number)= — plus their buffer/path/comment children
@@ -3519,7 +3519,17 @@ budget's P1 count (25), and obeys the same capability
 ladder — its L0 is NO AI AT ALL: every drafter hook defaults
 to nil and every station runs hand-written.
 
-* Phase 22 — Incident registry and agent conventions       :STATUS:done:
+* Phase 22 — Incident registry and agent conventions (DELETED) :STATUS:done:
+
+#+begin_quote
+DELETED 2026-11-28 — everything below is the HISTORICAL plan and build
+record, kept for provenance.  The incident machinery is gone from the
+code; only the conventions installer and the shared git/parse
+primitives survived (now =code-review-conventions.el=).  Read the
+section "Rethinking the incident flow — phase 22 DELETED" (measurement,
+benefit analysis, candidate shape) before considering ANY part of this
+again.
+#+end_quote
 
 RELEVANCE (preamble): implements the CHECKED-BY-A-MACHINE-
 FOREVER side for incidents.  Today a postmortem produces a
@@ -3954,7 +3964,7 @@ the ratchet works alone, before any org buy-in.
     in AGENTS.md with the ghub 5.1 semantics.
   - Live daemon: fresh =.elc= reload of github/interfaces/
     comment, then the machinery behind C-c @ on the current
-    PR (WriterInternal/writer-data-platform): 226 org
+    PR (example-org/example-repo): 226 org
     members fetched across 3 pages, cached and persisted.
     Before the fix: empty list, every time.
 
@@ -4060,7 +4070,7 @@ the ratchet works alone, before any org buy-in.
 :END:
 ** Symptom
   Pasting a PR link (e.g.
-  =https://github.com/WriterInternal/be.service.billing/pull/1050=)
+  =https://github.com/example-org/be.service.example/pull/1050=)
   into the =code-review-start= prompt always ended in "Could not
   identify the PR with the given URL: Not a valid url" — for
   every URL, valid or not.
@@ -4091,8 +4101,8 @@ the ratchet works alone, before any org buy-in.
   instead of proceeding with garbage.
 ** Verification
   - Daemon probe ground truth before the fix: the URL parses
-    (=((num . "1050") (repo . "be.service.billing") (owner .
-    "WriterInternal") (forge . github) ...)=), the typo branch
+    (=((num . "1050") (repo . "be.service.example") (owner .
+    "example-org") (forge . github) ...)=), the typo branch
     reproduced the failure (the handler's return value was
     captured as "Not a valid url"), and the build path with
     the REAL URL errored nowhere — the typo was the sole cause.
@@ -4852,7 +4862,7 @@ by what I am reading?" — never "what tool do I run now".
   masquerade as a forge error); no interactive command may
   prompt from a daemon probe; the popup pane is user-invoked
   (=d=), so the render path stays AI-free (heavy compute
-  never rides the render — the litellm incident rule).
+  never rides the render — the big-oss incident rule).
 - VERIFICATION: ERT for the pure parts (priority plumbing;
   pane assembly; grill finding shapes (:kind :id
   :evidence); EARS->probe conversion; chain behavior with
@@ -5431,7 +5441,10 @@ mode's features), and what each does to the roadmap:
    not scheduled until the consolidation phases land.
 2. The incident features (phase 22) are unused: no incident
    history, no trailer discipline to mine.  → FROZEN: passive
-   signal consumer only; zero investment.
+   signal consumer only; zero investment.  (2026-11-28: the freeze
+   did not hold — a passive consumer still needs data to consume,
+   and the measurement found none.  The phase was DELETED; see
+   "Rethinking the incident flow".)
 3. The Analysis section (phase 5 heuristics) is noisy and
    skipped — a skipped feature is NEGATIVE value (scroll time,
    lost trust).  → Phase 31 below.
@@ -5575,7 +5588,7 @@ the live daemon):
 - =code-review-render--call= :around advice invalidates the
   epoch before and after every full render.
 
-*** The live TAB failure (WriterInternal/be.service.billing#1132) — root cause
+*** The live TAB failure (example-org/be.service.example#1132) — root cause
 
 The first implementation delegated placeholder expansion to
 =code-review-render--call= — the full-rebuild tool.  It swaps the
@@ -5603,7 +5616,7 @@ for a new symbol) before re-debugging the source.
 
 ** Fetch/render responsiveness for large PRs — 2026-11-05
 
-Field report (live, litellm-scale PR): the =Fetch diff PR...=
+Field report (live, big-oss-scale PR): the =Fetch diff PR...=
 progress bar FREEZES around 80% for tens of seconds.  Reading the
 code explains it: the fetch (GraphQL, paginated) yields fine, but
 from progress 2 on ONE deferred callback runs =clean-diff-prefixes=
@@ -5611,7 +5624,7 @@ from progress 2 on ONE deferred callback runs =clean-diff-prefixes=
 db writes (emacsql serializes megabyte payloads with =prin1=) →
 the whole render — with no redisplay opportunity, so the reporter
 never repaints.  The phase-14 history harvest (5000-commit =git
-log= child, minutes on litellm) adds a sentinel full RE-RENDER
+log= child, minutes on big-oss) adds a sentinel full RE-RENDER
 when it lands.  Plan, in measurement order:
 
 - Step 0, stage timing probe (~40 LOC): a
@@ -6179,7 +6192,7 @@ text was left untouched.  The user performs the live retest.
 
 ** A single greptile =<sub>= badge killed every render — 2026-11-05 :STATUS:done
 
-litellm#50080 failed EVERY =code-review-start= with "Got an error
+big-oss#50080 failed EVERY =code-review-start= with "Got an error
 from your VC provider"; the error log held only a bare
 =(beginning-of-buffer)= from the =deferred:error= handler.
 
@@ -6336,53 +6349,143 @@ criteria.
   and one end-to-end: a BDD criterion flows through
   traceability unchanged.
 
-* Design — Simplify the incident flow (it is unused) :STATUS:design:
+* Rethinking the incident flow — phase 22 DELETED :STATUS:done:
 
-P1 (reviewer request).  Honest field report: the incident
-machinery (phase 22) has never been used once, and its popup is
-IN THE WAY of the mode that is used daily.  The failure mode to
-avoid: tuning a feature nobody wants.  The likely truth: the
-POST-MORTEM moment (writing an incident entry) and the REVIEW
-moment (reading a diff with incident heat) are months apart, and
-the phase 22 flow welded them together in one UI.
+2026-11-28.  The phase 22 incident registry is GONE from the code:
+=code-review-registry.el= deleted, every consumer stripped (the
+analysis =:incidents= badge ingredient and the dead-code never-flag,
+the budget's incident signal and its mandatory-admit tier, the wash's
+=[N incident(s)]= file tag, the dossier's incident rows and button,
+the post-hook keyword-detection prompt, the incident drafter), its
+test file deleted.  What SURVIVED: the conventions installer and the
+shared git/parse primitives, moved to =code-review-conventions.el=
+(the criteria stack depends on them); the block sentinel bumped to v4
+so every repository that installed the conventions block gets its
+"### Incident registry" section REPLACED in place, not duplicated.
+The one incident hook left in the product is the =incident: <id>= KEY
+of a =;;; req-= block — see "the candidate shape" below.
 
-- WHAT IS ON THE SURFACE TODAY: the keyword-detection prompt
-  (`code-review-registry--detect' in the post-hook — a prompt
-  fired at the WORST moment, right after a review finishes), the
-  `code-review-incident-tag' command, the [N incident(s)] file
-  tags, the `:incidents' hunk-badge ingredient, the dead-code
-  never-flag, and the registry/drafter entry points.
-- THE POPUP GETS OUT OF THE WAY FIRST (no design needed, this is
-  a fix): the detection prompt becomes SILENT — a modeline
-  lighter or a one-line note in the review footer ("incident
-  keywords seen: 2 paths — `C-c C-i' to file") that the reviewer
-  can ignore forever.  A prompt that interrupts a finished
-  review guarantees training the user to say no.
-- OPTION A — RETIRE THE UI, KEEP THE DATA: incidents stay a
-  COMMIT-TRAILER convention (the source of truth already is),
-  read by the budget/beacon/hunk-badge; ALL interactive entry
-  points go (no prompt, no tag command, no drafter).  Filing an
-  incident = writing a trailer, which git already taught
-  everyone.  Smallest surface, loses nothing the reviewer used.
-- OPTION B — MOVE IT OUT OF BAND: incidents get their OWN entry
-  command (`M-x code-review-incident-file' from anywhere, not
-  inside a review buffer), the review buffer keeps only the READ
-  side (tags, badge, dead-code flag).  The review flow never
-  mentions incidents again; the post-mortem flow owns the write
-  side.
-- OPTION C — DELETE THE PHASE: if after the popup fix the
-  read-side tags also earn nothing (same removal-gate rule as
-  phase 31), the registry goes entirely — trailers remain the
-  convention, code-compass or plain git log answers "what
-  incidents touched this file" when the question arises.
-- RECOMMENDATION: the popup fix + OPTION A now; revisit B/C after
-  one bounded trial of the budget actually consuming the
-  `:incidents' ingredient (if the budget never surfaces an
-  incident-driven bounce, OPTION C).
-- VERIFICATION: the detection-prompt test flips to assert the
-  SILENT note; the tag command tests move to the new entry
-  point; the badge/tag render tests are untouched (the read side
-  does not change).
+This section is the record: what was tried, what was measured, why it
+failed, and what would have to be true to try again.  It replaces the
+"Design — Simplify the incident flow" section, whose options are kept
+at the end for provenance.
+
+** What phase 22 tried
+
+One incident was supposed to leave TWO durable artifacts: a priority
+signal (permanent review heat on the paths it touched) and a
+regression-test reference.  The mechanism: commit TRAILERS
+(=Incident:=, =Invariant-Ref:=, =Regression-Test:=, =Paths:=) as the
+source of truth, a GENERATED =incidents/= markdown index, a keyword
+detector that prompted once per incident-shaped PR, a tag command that
+prefilled the entry's paths from the review, and a read side that fed
+the hunk-delicacy badge, the budget's risk assessment, the dossier and
+the dead-code exemption.  The full plan is the (bannered) phase 22
+section above.
+
+** What was measured (2026-11-28, the reviewer's own repositories)
+
+- TRAILERS: ZERO =Incident:= trailers anywhere — all branches, full
+  history, every repository in daily use.  The feature's ONLY data
+  source never happened.  Not sparse: absent.
+- WRITE-SIDE USAGE: the detection prompt and =code-review-incident-tag=
+  were used ZERO times since the phase landed (2026-10-01) — a 100%
+  skip rate across ~8 weeks of daily reviewing.
+- REVERT DENSITY: 0.25%-0.85% of commits are revert-shaped.  That is
+  the realistic CEILING on "changes fixing a regression", i.e. on the
+  moments the write side could ever have fired.
+- HOTFIX-SHAPED SUBJECTS: essentially zero in the surveyed windows.
+  The keyword detector (incident, outage, regression, hotfix, sev1-3,
+  CVE, rollback) had nothing to detect.
+- READ SIDE: with no entries, every consumer evaluated to nil on every
+  render — permanently dormant code that still cost a bounded =git log=
+  trailer scan per PR, per repository, cached but real.
+
+** Why it failed
+
+1. NO REWARD AT INPUT TIME.  Writing an entry pays off months later, to
+   somebody else, on a diff you are not looking at.  At the moment of
+   input the cost is concrete (a prompt, a form, an id to invent) and
+   the benefit is zero.  Conventions with that shape only survive when
+   an organization enforces them; this was a personal tool.
+2. THE TWO MOMENTS ARE MONTHS APART.  The design welded the POST-MORTEM
+   moment (write) to the REVIEW moment (read), and the write end fired
+   at the worst possible instant: right after a review finished, when
+   the reviewer is done and wants out.  A prompt there trains "no".
+3. A DELAYED PUBLIC GOOD IN A POPULATION OF ONE.  The benefit is a
+   shared artifact; there is no team to amortize it across, so the
+   organizational argument for post-mortem discipline does not
+   transfer.
+4. GENERATED-FROM-TRAILERS INVERTED THE DEPENDENCY.  The reasoning was
+   right (a hand-curated markdown registry drifts, so generate it and
+   keep the trailers canonical) but it moved the entire burden onto a
+   commit-message convention that nothing enforces.  The artifact
+   cannot exist before the discipline does — and the discipline was
+   exactly what the feature was asking for.
+5. THE READ SIDE HAD NO FALLBACK.  Every consumer read the registry;
+   none degraded to a cheaper proxy that git already offers (revert
+   density, fix-shaped commit recency in blame, churn).  So instead of
+   "approximate incident heat from repository shape" the phase shipped
+   "exact incident heat from data that does not exist".
+
+** The candidate shape if this is ever retried
+
+AN INCIDENT IS A REGRESSION TEST.  The durable artifact an incident
+should leave is not a document — it is a test that fails when the
+broken invariant breaks again, with the tracker's id in its =;;; req-=
+block so the provenance stays greppable.  That shape:
+
+- puts the write at a moment that ALREADY carries a reward (you are
+  fixing the bug; the test is part of the fix, and the phase 27
+  approval step =C-c C-g= already ships criteria + drafted tests);
+- needs NO new convention: the req block and its =incident:= key are
+  the phase 23 definition-in-test model, which IS in daily use;
+- makes the read side derivable from something that exists (a test
+  file's req block) rather than from a trailer nobody writes.
+
+That is a TEST-ONLY FLOW: the registry as a separate artifact is not
+rebuilt, and NOTHING was implemented for it in this pass.  The deletion
+is the change; the candidate is recorded so a next attempt starts from
+the reward structure instead of from the UI.
+
+** What would have to be true to revisit
+
+- A MACHINE-READABLE INCIDENT SIGNAL in the repositories: a tracker id
+  in commit subjects/messages or PR titles that one bounded =git log=
+  scan can extract, OR an incident tool whose entries link to
+  commits/paths/PRs.  The reviewer's incident tool exists but its
+  traceability to code is loose — there is nothing to mine.  Without
+  this, ANY read side is dormant on arrival and the phase fails the
+  same way, whatever its UI.
+- EVIDENCE that the write side is rewarded at input time (the
+  regression-test shape above, or an org-level requirement that makes
+  writing it non-optional).
+- The phase 31 REMOVAL GATE applies to whatever gets built: a signal
+  that never changes a decision is NEGATIVE value (scroll time, cost,
+  lost trust) and is removed on measured non-use, not on hope.
+
+** What was on the table before the decision (provenance)
+
+- OPTION A — RETIRE THE UI, KEEP THE DATA: incidents stay a trailer
+  convention read passively by budget/beacon/badge; all interactive
+  entry points go.  REJECTED: the measurement showed the trailer
+  convention itself is absent, so there is no data to keep.
+- OPTION B — MOVE IT OUT OF BAND: the write side gets its own entry
+  command outside the review buffer, the read side stays.  REJECTED:
+  same missing data — it would have preserved a permanently nil read
+  side and added a command nobody would call.
+- THE POPUP FIX (make the detection prompt silent: a footer note
+  instead of an interrupting prompt).  REJECTED as insufficient: it
+  removes an annoyance but does not create data.  The annoyance is now
+  gone anyway, with the phase.
+- OPTION C — DELETE THE PHASE.  CHOSEN, without waiting for the popup
+  fix or for a bounded trial of the budget consuming the =:incidents=
+  ingredient: the trial's premise requires entries, and there are none.
+- MEASURE FIRST (instrument the prompt's accept rate, then decide).
+  REJECTED: the write side had already been measured by eight weeks of
+  daily use at a 100% skip rate, and the read side's data source was
+  verifiably empty.  More instrumentation would only have delayed a
+  decision the evidence had already made.
 
 * Phase 32 — The budget enforces boundaries: the polite bounce :STATUS:todo:
 
@@ -6424,7 +6527,7 @@ P1 (explicitly prioritized by the reviewer).  Completes phase
   #+begin_src elisp
   (defvar me-github-pr-search-base
     "sort=created&per_page=30&order=desc&q=")
-  (format "%sorg:WriterInternal+is:pr+author:%s+-review:approved+state:open+created:>=%s"
+  (format "%sorg:example-org+is:pr+author:%s+-review:approved+state:open+created:>=%s"
           me-github-pr-search-base
           user-id
           (code-compass-request-date "5d"))
@@ -6606,7 +6709,7 @@ delivers nil — isolating the unwrap.  =--parse-response' now
 unwraps with =(cdr response)= and req-2026-11-09 fixtures use the
 REAL captured shape (a quoted full-response-alist fixture encodes
 the wrong contract and passes green — build fixtures from
-captured output).  Cache warmed: 190 members for WriterInternal.
+captured output).  Cache warmed: 190 members for example-org.
 - Autoloads regenerated (the package.el delete-first way —
   =package-generate-autoloads= needs =(require 'package)= in batch,
   it is NOT loaded under -Q).  Suite 435/435 (11 new).  Daemon
