@@ -229,6 +229,7 @@ using COMMENTS."
                                :side .side
                                :line .line
                                :send? .send?
+                               :agent? .agent?
                                :start-side .startSide
                                :start-line .startLine))
                              (t

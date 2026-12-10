@@ -287,6 +287,12 @@ object), delegate to that data object."
    (reply?       :initform nil)
    (edit?        :initform nil)
    (send?        :initarg :send?)
+   (agent?       :initarg :agent?
+                 :initform nil
+                 :type boolean
+                 :documentation "Agent-only comment: NEVER submitted
+to the forge with the review; dispatchable to the agent session
+with `code-review-agent-comments-send'.")
    (outdated?    :initform nil)
    (heading-face :initform 'code-review-recent-comment-heading)
    (body-face    :initform nil)
@@ -324,6 +330,7 @@ object), delegate to that data object."
 (defvar code-review-local-comment-section-map
   (let ((map (make-sparse-keymap)))
     (define-key map (kbd "RET") 'code-review-comment-add-or-edit)
+    (define-key map (kbd "C-c C-a") 'code-review-toggle-agent-comment)
     (define-key map (kbd "C-c C-k") 'code-review-section-delete-comment)
     (define-key map (kbd "K") 'code-review-section-delete-comment-remote)
     map)
@@ -370,10 +377,19 @@ object), delegate to that data object."
 (defun code-review-comment--insert-you-lines (obj type)
   "Insert the local or reply comment OBJ as a section of TYPE.
 The heading text and the trailing blank line come from the class
-slots `render-heading' and `render-extra-newline?'."
+slots `render-heading' and `render-extra-newline?'.  Agent-only
+comments (never submitted to the forge) carry an explicit [AGENT]
+heading in their own face."
   (magit-insert-section ((eval type) obj)
-    (let ((heading (oref obj render-heading)))
-      (add-face-text-property 0 (length heading) (oref obj heading-face) t heading)
+    (let* ((agent? (and (code-review-local-comment-section-p obj)
+                        (oref obj agent?)))
+           (heading (if agent?
+                        "[AGENT] Comment for the agent (never submitted): "
+                      (oref obj render-heading)))
+           (heading-face (if agent?
+                             'code-review-agent-comment-heading
+                           (oref obj heading-face))))
+      (add-face-text-property 0 (length heading) heading-face t heading)
       (magit-insert-heading heading))
     (magit-insert-section ((eval type) obj)
       (let ((start (point)))
@@ -386,7 +402,10 @@ slots `render-heading' and `render-extra-newline?'."
         (when (oref obj render-extra-newline?)
           (insert ?\n))
         (let ((ov (make-overlay start (point))))
-          (overlay-put ov 'face 'code-review-comment-self-bg)
+          (overlay-put ov 'face (if (and (code-review-local-comment-section-p obj)
+                                         (oref obj agent?))
+                                    'code-review-agent-comment-bg
+                                  'code-review-comment-self-bg))
           (overlay-put ov 'priority 1))))))
 (cl-defmethod code-review-comment-insert-lines (obj)
   "Default insert comment lines in the OBJ."

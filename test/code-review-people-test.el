@@ -8,10 +8,14 @@
 ;; covers-fn: code-review-people--load code-review-people--save
 ;; enforcement: test
 (ert-deftest code-review-people/req-2026-11-09-001-cache-round-trip-and-version ()
-  "WHEN the cache saves THE SYSTEM SHALL read it back only at a supported version."
-  (let ((file (make-temp-file "cr-people-test")))
-    (unwind-protect
-        (progn
+  "WHEN the cache saves THE SYSTEM SHALL read it back only at a supported version.
+The log goes to a TEMP file: the deliberate rejections below must
+not write fake failures into the user's real shared log."
+  (let ((file (make-temp-file "cr-people-test"))
+        (log (make-temp-file "cr-people-log")))
+    (let ((code-review-log-file log))
+      (unwind-protect
+          (progn
           ;; absent file: nothing
           (should (null (code-review-people--load file)))
           ;; a fresh save reads back
@@ -34,7 +38,8 @@
           ;; garbage is rejected, not signaled
           (with-temp-file file (insert "not a plist"))
           (should (null (code-review-people--load file))))
-      (delete-file file))))
+      (delete-file file)
+      (delete-file log)))))
 
 (ert-deftest code-review-people/req-2026-11-09-001-freshness-respects-ttl ()
   "WHEN the cache is older than the TTL THE SYSTEM SHALL consider it stale."

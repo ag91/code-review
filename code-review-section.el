@@ -971,7 +971,13 @@ neighbor's text properties.  Returns non-nil when edited."
     (when (and start
                (memq (oref section type)
                      '(code-review-local-comment-section
-                       code-review-reply-comment-section)))
+                       code-review-reply-comment-section))
+               ;; AGENT comments were never sent: leave their
+               ;; [AGENT] heading untouched (only local-comment
+               ;; sections even HAVE the agent? slot)
+               (not (and (code-review-local-comment-section-p
+                          (oref section value))
+                         (oref (oref section value) agent?))))
       (let ((inhibit-read-only t))
         (save-excursion
           (with-current-buffer buff-name

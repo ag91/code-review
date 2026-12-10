@@ -553,6 +553,27 @@ comes from forge-fetched reviews."
       (--any? (and (a-get it 'internal-id) (a-get it 'reply?))
               (a-get-in entry '(comments nodes)))))
 
+(defun code-review-db--toggle-agent-comment (internal-id)
+  "Flip the agent? flag of the raw-comment node with INTERNAL-ID.
+Agent comments never submit with the review; they dispatch to the
+agent session (`code-review-agent-comments-send').  Persists the
+row and returns the NEW flag value, nil when no such node exists."
+  (let* ((pr (code-review-db-get-pullreq))
+         (newval nil))
+    (oset pr raw-comments
+          (mapcar (lambda (entry)
+                    (a-assoc-in entry '(comments nodes)
+                                (mapcar (lambda (n)
+                                          (if (equal (a-get n 'internal-id) internal-id)
+                                              (progn
+                                                (setq newval (not (a-get n 'agent?)))
+                                                (a-assoc n 'agent? newval))
+                                            n))
+                                        (a-get-in entry '(comments nodes)))))
+                  (oref pr raw-comments)))
+    (closql-insert (code-review-db) pr t)
+    newval))
+
 (defun code-review-db--reconcile-raw-comments (new-reviews old-reviews)
   "Merge OLD-REVIEWS' local-comment entries into NEW-REVIEWS.
 `code-review-db--pullreq-raw-infos-update' receives the forge's

@@ -176,8 +176,12 @@ If you want only to submit replies, use ONLY-REPLY? as non-nil."
                             :internal-id (oref value internalId))
                            replies)))
 
-                 ;; get local comments
-                 (when (code-review-local-comment-section-p section)
+                 ;; get local comments — AGENT-flagged ones are
+                 ;; never collected: they ride to the agent session,
+                 ;; not to GitHub
+                 (when (and (code-review-local-comment-section-p section)
+                            (not (and (slot-boundp value 'agent?)
+                                      (oref value agent?))))
                    (when (code-review-submit--unique? local-comments (oref value internalId))
                      (push (code-review-submit-local-comment
                             :path (oref value path)
@@ -992,6 +996,26 @@ again brings everything back."
 ;;;; * Commit actions
 ;;;
 
+;;;###autoload
+(defun code-review-toggle-agent-comment ()
+  "Toggle the pending comment at point between agent-only and GitHub.
+Agent comments never submit with the review: dispatch them to the
+agent session with `code-review-agent-comments-send'.  The flag
+lives on the db entry, so it survives re-renders."
+  (interactive)
+  (let* ((section (magit-current-section))
+         (value (and section (oref section value))))
+    (unless (and (code-review-local-comment-section-p value)
+                 (slot-boundp value 'internalId)
+                 (oref value internalId))
+      (user-error "Not on a pending local comment"))
+    (let ((newval (code-review-db--toggle-agent-comment
+                   (oref value internalId))))
+      (if newval
+          (message "Comment flagged for the agent only (never submitted)")
+        (message "Comment will submit with the review as usual"))
+      (code-review--build-buffer))))
+
 (defun code-review-commit-at-point ()
   "Review the current commit at point in Code Review buffer."
   (interactive)
@@ -1185,10 +1209,13 @@ buffer).  \\[quit-window] dismisses from inside the popup too."
       (message "Goto check at remote not defined in this section."))))
 ;;;###autoload
 (defun code-review-section-delete-comment ()
-  "Delete a local comment."
+  "Delete a pending local comment (C-c C-k).
+A pure local operation: the draft raw-comment row is dropped and
+the buffer re-renders — no forge connection involved, local
+reviews and external PRs alike.  (The old phase-6 guard refused
+this on local reviews; pending comments ARE the local write path
+since phase 25b.)"
   (interactive)
-  (when (code-review-db-local-pr-p)
-    (user-error "Local diff reviews are read-only (no forge connection)"))
   (with-current-buffer (code-review-review-buffer)
     (setq code-review-comment-cursor-pos (point))
     (with-slots (value) (magit-current-section)
@@ -1197,11 +1224,11 @@ buffer).  \\[quit-window] dismisses from inside the popup too."
 ;;;###autoload
 (defun code-review-section-delete-comment-remote ()
   "Delete comment at point locally and remotely (when applicable).
-For local comments, only deletes locally. For submitted diff comments,
+For local comments, only deletes locally (no forge call, local
+reviews included — the remote branch is unreachable there: local
+reviews have no remote sections). For submitted diff comments,
 delete remotely via provider API and then drop from local DB."
   (interactive)
-  (when (code-review-db-local-pr-p)
-    (user-error "Local diff reviews are read-only (no forge connection)"))
   (with-current-buffer (code-review-review-buffer)
     (setq code-review-comment-cursor-pos (point))
     (let* ((section (magit-current-section))

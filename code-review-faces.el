@@ -148,6 +148,12 @@
   "Face for recent comments."
   :group 'code-review)
 
+(defface code-review-agent-comment-heading
+  '((t :inherit (code-review-recent-comment-heading warning)))
+  "Face for [AGENT] comment headings — comments routed to the
+agent session, never submitted to the forge."
+  :group 'code-review)
+
 (defface code-review-outdated-comment-heading
   '((((supports (:box t))) :inherit magit-cherry-equivalent :box t)
     (t                     :inherit magit-cherry-equivalent :inverse-video t))
@@ -183,6 +189,17 @@
      ,@(and (>= emacs-major-version 27) '(:extend t))
      :background "#2b2b20"))
   "Background face for comments authored by other reviewers."
+  :group 'code-review)
+
+(defface code-review-agent-comment-bg
+  `((((class color) (background light))
+     ,@(and (>= emacs-major-version 27) '(:extend t))
+     :background "#f3eaff") ; light lavender: agent-bound work items
+    (((class color) (background dark))
+     ,@(and (>= emacs-major-version 27) '(:extend t))
+     :background "#2e2440"))
+  "Background face for [AGENT] comments — findings routed to the
+agent session, never submitted to the forge."
   :group 'code-review)
 
 (defface code-review-dimmed

@@ -178,4 +178,33 @@ with the body as written by its author, not the rendered HTML."
     (should-error (code-review-edit-remote-comment-at-point)
                   :type 'user-error)))
 
+;; Agent-only comments (never submitted; dispatched to the agent)
+(ert-deftest code-review-comment-test/agent-comment-renders-agent-heading ()
+  "An agent-flagged local comment renders the [AGENT] heading in
+its own face and the lavender agent BODY background; a plain one
+keeps the YOU heading and the self background."
+  (with-temp-buffer
+    (magit-section-mode)
+    (let ((inhibit-read-only t))
+      (code-review-comment-insert-lines
+       (code-review-local-comment-section
+        :agent? t :msg "rename this" :author "me"))
+      (should (string-match-p
+               "\\[AGENT\\] Comment for the agent"
+               (buffer-string)))
+      (let ((face (get-text-property (point-min) 'face)))
+        (should (memq 'code-review-agent-comment-heading
+                      (if (listp face) face (list face)))))
+      ;; the BODY overlay carries the agent background
+      (should (memq 'code-review-agent-comment-bg
+                    (--map (overlay-get it 'face)
+                           (overlays-in (point-min) (point-max)))))
+      (code-review-comment-insert-lines
+       (code-review-local-comment-section
+        :msg "ordinary" :author "me"))
+      (should (string-match-p "Comment by YOU: " (buffer-string)))
+      (should (memq 'code-review-comment-self-bg
+                    (--map (overlay-get it 'face)
+                           (overlays-in (point-min) (point-max))))))))
+
 ;;; code-review-comment-test.el ends here

@@ -82,7 +82,7 @@ it: verified with real git, exit 128)."
       (code-review-local-test--with-magit-buffer
           'magit-diff-mode '((magit-buffer-diff-range . "HEAD~1..HEAD"))
         (should (equal (code-review-local--magit-diff-args)
-                       '("HEAD~1..HEAD" "Diff HEAD~1..HEAD")))))))
+                       (list "HEAD~1..HEAD" "Diff HEAD~1..HEAD" nil)))))))
 
 (ert-deftest code-review-local/not-a-magit-buffer-returns-nil ()
   "Outside a magit revision/diff-range buffer there is no override:
@@ -286,7 +286,19 @@ survives the test's db reset."
           (should (not (string-match-p "^\\+def two" (oref pr raw-diff))))
           (should (string-match-p
                    "\\`\\*Code Review: local: cr-local-[A-Za-z0-9]+ @ HEAD\\*\\'"
-                   (code-review-pr-buffer-name pr))))))))
+                   (code-review-pr-buffer-name pr))))
+        ;; the RENDER survived: the deferred chain swallows errors into
+        ;; the log, so a crash after the db write is invisible to the
+        ;; pump above — assert the buffer actually rendered (this exact
+        ;; gap shipped the description-section crash on rows whose
+        ;; raw-infos carry the recorded commits but no bodyHTML)
+        (let ((buf (get-buffer (code-review-pr-buffer-name
+                                (code-review-db-get-pullreq)))))
+          (should buf)
+          (should (> (buffer-size buf) 0))
+          (with-current-buffer buf
+            (should (string-match-p "third commit" (buffer-string))))
+          (kill-buffer buf))))))
 
 ;;; Local review outcomes (phase 25b): comments -> agent, finish ->
 ;;; budget booking
@@ -628,6 +640,152 @@ keep the stale permanent-local value."
             (code-review-section--setup-worktree)
             (should (equal code-review-repo-worktree
                            "/home/andrea/.emacs.d/elpa/code-review/"))))))))
+
+;; The log selection's commits ride the local row (review-by-commit)
+(ert-deftest code-review-local/log-region-records-commits ()
+  "`code-review-local--record-commits' stores the log-selected
+commits as GitHub-shaped raw-infos commits.nodes — the standard
+Commits header section renders them unchanged, newest first, as
+the log showed them."
+  (let ((repo (code-review-local-test--make-repo)))
+    (let ((default-directory repo))
+      (let ((logbuf (magit-log-head (list "-n3"))))
+        (unwind-protect
+            (with-current-buffer logbuf
+              ;; region over the two newest commit headings
+              (goto-char (point-min))
+              (re-search-forward "third commit")
+              (beginning-of-line)
+              (push-mark (point) t t)
+              (re-search-forward "second commit")
+              (end-of-line)
+              (activate-mark)
+              (let* ((res (code-review-local--magit-diff-args))
+                     (obj (code-review-local-diff
+                           :owner "local"
+                           :repo "cr-local-test" :number 0 :url nil)))
+                (oset obj host repo)
+                (code-review-test--with-db
+                  (code-review-local--record-commits obj (nth 2 res))
+                  (let ((nodes (a-get-in (oref obj raw-infos)
+                                         '(commits nodes))))
+                    (should (= 2 (length nodes)))
+                    ;; log order (newest first), with the GitHub keys
+                    (should (string-match-p "third commit"
+                                            (a-get-in (car nodes)
+                                                      '(commit message))))
+                    (should (string-match-p "second commit"
+                                            (a-get-in (car (last nodes))
+                                                      '(commit message))))
+                    (should (a-get-in (car nodes) '(commit abbreviatedOid)))
+                    (should (a-get-in (car nodes) '(commit committedDate))))
+                  ;; and the Commits section renders them (needs the
+                  ;; row to be the db's current pullreq)
+                  (code-review-db--pullreq-create obj)
+                  (with-temp-buffer
+                    (magit-section-mode)
+                    (let ((inhibit-read-only t))
+                      (magit-insert-section (code-review--root-section)
+                        (code-review-section-insert-commits)))
+                    (should (string-match-p "Commits (2)" (buffer-string)))
+                    (should (string-match-p "third commit" (buffer-string)))
+                    (should (string-match-p "second commit" (buffer-string))))))
+              )
+          (kill-buffer logbuf))))))
+
+(ert-deftest code-review-local/commit-diff-for-review-by-commit ()
+  "The local `code-review-commit-diff-deferred' method returns the
+STORED sha's patch (`git show SHA^!'), what the commit buffer
+renders for review-by-commit; root commits work too."
+  (let* ((repo (code-review-local-test--make-repo))
+         (obj (code-review-local-diff
+               :owner "local" :repo "cr-local-test" :number 0 :url nil)))
+    (oset obj host repo)
+    ;; HEAD = third commit: its patch only
+    (oset obj sha
+          (let ((default-directory repo))
+            (magit-git-string "rev-parse" "HEAD")))
+    (let ((diff (a-get (deferred:sync!
+                           (code-review-commit-diff-deferred obj))
+                       'message)))
+      (should (string-match-p "^\\+def three" diff))
+      (should (not (string-match-p "^\\+def two" diff))))
+    ;; the ROOT commit ("SHA^!" form): its patch only
+    (oset obj sha
+          (let ((default-directory repo))
+            (magit-git-string "rev-list" "--max-parents=0" "HEAD")))
+    (let ((diff (a-get (deferred:sync!
+                           (code-review-commit-diff-deferred obj))
+                       'message)))
+      (should (string-match-p "^\\+def one" diff))
+      (should (not (string-match-p "^\\+def two" diff))))))
+
+;; Agent comments on any review: dispatch (external PRs included)
+(ert-deftest code-review-local/agent-comments-send-dispatches-work-item ()
+  "`code-review-agent-comments-send' collects the pending comments
+(ALL of them on a local review — they are agent-bound by
+definition), hands the work item to the dispatch hook with the
+review's worktree dir, and CLEARS the drafts on success; non-agent
+comments on a forge row would be excluded."
+  (let ((repo (code-review-local-test--make-repo)))
+    (let ((default-directory repo))
+      (code-review-test--with-db
+        (let ((obj (code-review-local-diff
+                    :owner "local" :repo "cr-local-test"
+                    :number 0 :url nil)))
+          (oset obj host repo)
+          (oset obj state "LOCAL")
+          ;; the send's re-render takes the fast path (no refetch)
+          ;; and inserts the row's stored diff
+          (oset obj raw-diff
+                (concat "diff --git a/lib.py b/lib.py\n"
+                        "index 1111111..2222222 100644\n"
+                        "--- a/lib.py\n+++ b/lib.py\n"
+                        "@@ -1,2 +1,3 @@\n def one():\n def two():\n+    return 1\n"))
+          ;; the ref header reads these
+          (oset obj title "Agent send test")
+          (oset obj base-ref-name "HEAD")
+          (oset obj head-ref-name "working tree")
+          (code-review-db--pullreq-create obj)
+          (code-review-db--pullreq-raw-comments-update
+           `((author (login . "me"))
+             (state . "LOCAL COMMENT")
+             (comments (nodes ((internal-id . "id-a")
+                               (bodyText . "fix the naming")
+                               (path . "lib.py")
+                               (line . 12)
+                               (agent? . t)
+                               (local? . t))
+                              ((internal-id . "id-b")
+                               (bodyText . "drop the duplicate")
+                               (path . "lib.py")
+                               (line . 20)
+                               (local? . t))))))
+          ;; a LOCAL review: every pending comment is agent-bound
+          (let ((agent-comments (code-review-local--agent-pending-comments)))
+            (should (= 2 (length agent-comments))))
+          (let* ((dispatch-calls nil)
+                 (code-review-local-agent-dispatch-function
+                  (lambda (prompt dir)
+                    (push (list prompt dir) dispatch-calls)
+                    t)))
+            (code-review-agent-comments-send)
+            (should (= 1 (length dispatch-calls)))
+            (let* ((call (-first-item dispatch-calls))
+                   (prompt (car call))
+                   (dir (cadr call)))
+              (should (equal (file-name-as-directory dir) repo))
+              (should (string-match-p "fix the naming" prompt))
+              (should (string-match-p "drop the duplicate" prompt))
+              (should (string-match-p "lib.py" prompt))))
+          ;; success CLEARS the dispatched drafts
+          (should (null (code-review-db--pullreq-raw-comments)))
+          ;; the re-render drains asynchronously; nothing may outlive
+          ;; the db reset
+          (let ((deadline (+ (float-time) 10)) done)
+            (while (and (not done) (< (float-time) deadline))
+              (setq done (null deferred:queue))
+              (unless done (sit-for 0.05)))))))))
 
 (provide 'code-review-local-test)
 ;;; code-review-local-test.el ends here

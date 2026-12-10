@@ -45,6 +45,7 @@
 (require 'code-review-budget)
 
 (declare-function code-review--build-buffer "code-review-section")
+(defvar code-review-repo-worktree) ; code-review-repo.el (may be buffer-local)
 
 (defun code-review-local--diff-text (obj)
   "Return the output of the local `git diff' for OBJ.
@@ -52,6 +53,29 @@ The repo root comes from OBJ's `host' slot, so this is safe to run
 from a timer where `default-directory' is arbitrary."
   (let ((default-directory (file-name-as-directory (oref obj host))))
     (magit-git-output "diff" "--no-color" (oref obj base-ref-name))))
+
+(defun code-review-local--record-commits (obj revs)
+  "Store the log-selected REVS (newest first) on the LOCAL row OBJ.
+Each becomes a commits.nodes entry in the GitHub raw-infos shape,
+so the standard Commits header section lists them and
+`code-review-commit-at-point' can open any one for review.  The
+row's raw-infos column is written DIRECTLY (an
+`code-review-db--pullreq-raw-infos-update' call would stomp the
+LOCAL row's state/title/base-ref-name from the empty infos)."
+  (let ((default-directory (file-name-as-directory (oref obj host))))
+    (oset obj raw-infos
+          `((commits
+             (nodes ,@(mapcar
+                       (lambda (rev)
+                         (a-alist 'commit
+                                  (a-alist 'abbreviatedOid
+                                           (magit-git-string "rev-parse" "--short" rev)
+                                           'message
+                                           (or (magit-git-string "log" "-1" "--format=%s" rev) "")
+                                           'committedDate
+                                           (magit-git-string "log" "-1" "--format=%cI" rev))))
+                       revs)))))
+    (closql-insert (code-review-db) obj t)))
 
 (defun code-review-local--cleanup-rows (&optional root diff-args)
   "Delete stale LOCAL rows, except the review of ROOT and DIFF-ARGS.
@@ -64,16 +88,17 @@ Keeping the matching row lets reopening preserve its viewed marks."
         (code-review-db--delete-pullreq-tree db (car row))))))
 
 (defun code-review-local--commit-args (rev)
-  "Return (DIFF-ARGS TITLE) reviewing REV against its first parent.
-\"REV^..REV\" for a commit with a parent, \"REV^!\" for a ROOT
-commit (\"REV^..REV\" fails there: git exit 128, verified with
-real git)."
+  "Return (DIFF-ARGS TITLE REVS) reviewing REV against its first
+parent.  \"REV^..REV\" for a commit with a parent, \"REV^!\" for a
+ROOT commit (\"REV^..REV\" fails there: git exit 128, verified
+with real git).  REVS is the one-commit list (REV)."
   (list (if (magit-rev-verify (concat rev "^"))
             (format "%s^..%s" rev rev)
           (format "%s^!" rev))
         (format "Commit %s (%s)"
                 (magit-git-string "rev-parse" "--short" rev)
-                (magit-git-string "log" "-1" "--format=%s" rev))))
+                (magit-git-string "log" "-1" "--format=%s" rev))
+        (list rev)))
 
 (defconst code-review-local--empty-tree
   "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -86,13 +111,16 @@ range starts at the empty tree so the root commit's changes are
 in the diff too (\"ROOT^..NEW\" fails there: git exit 128).")
 
 (defun code-review-local--magit-log-args ()
-  "Return (DIFF-ARGS TITLE) for what a magit log buffer selects.
+  "Return (DIFF-ARGS TITLE REVS) for what a magit log buffer selects.
 The commit at point; with a region marked, ALL the commits in the
 region: their COMBINED diff, from the OLDEST selected commit's
 parent to the NEWEST (\"OLD^..NEW\" — a region of one commit is
 just that commit's diff; when the oldest is the ROOT commit the
 range starts at the git empty tree instead, since ROOT has no
-parent).  nil when nothing commit-like is at point."
+parent).  REVS lists the selected commits in the order the log
+shows them (newest first) — the caller records them on the local
+row so the Commits section lists them and each one can be opened
+for individual review.  nil when nothing commit-like is at point."
   (let ((revs (magit-region-values '(commit branch) t)))
     (cond
      ((and revs (cdr revs))
@@ -106,7 +134,8 @@ parent).  nil when nothing commit-like is at point."
         (list range
               (format "Commits %s..%s"
                       (magit-git-string "rev-parse" "--short" oldest)
-                      (magit-git-string "rev-parse" "--short" newest)))))
+                      (magit-git-string "rev-parse" "--short" newest))
+              revs)))
      (revs (deactivate-mark)
       (code-review-local--commit-args (car revs)))
      ((let ((rev (magit-commit-at-point)))
@@ -114,7 +143,7 @@ parent).  nil when nothing commit-like is at point."
      (t nil))))
 
 (defun code-review-local--magit-diff-args ()
-  "Return (DIFF-ARGS TITLE) describing the magit diff at point.
+  "Return (DIFF-ARGS TITLE REVS) describing the magit diff at point.
 In a `magit-revision-mode' buffer: the shown COMMIT, diffed
 against its first parent (\"REV^..REV\"; \"REV^!\" for a root
 commit, which has no parent to diff against — \"REV^..REV\"
@@ -122,6 +151,7 @@ fails there).  In a `magit-log-mode' buffer: the commit at point,
 or — with a region marked — the COMBINED diff of all the commits
 in the region (see `code-review-local--magit-log-args').  In a
 plain `magit-diff-mode' buffer showing a RANGE: the range as-is.
+REVS lists the selected commits (nil for the diff-range branch).
 nil anywhere else: the caller falls back to the working tree.
 Runs in the magit buffer, so its `default-directory' is the
 repository."
@@ -135,7 +165,8 @@ repository."
          (not (derived-mode-p 'magit-revision-mode))
          magit-buffer-diff-range)
     (list magit-buffer-diff-range
-          (format "Diff %s" magit-buffer-diff-range)))
+          (format "Diff %s" magit-buffer-diff-range)
+          nil))
    (t nil)))
 
 ;;;###autoload
@@ -162,6 +193,10 @@ stops responding to G (full reload)."
          ;; own diff", only 4 (C-u) and 16 (C-u C-u) are explicit.
          (magit-review (and (member arg '(nil 1))
                             (code-review-local--magit-diff-args)))
+         ;; the selected commits (magit-log buffers): recorded on the
+         ;; row so the Commits section lists them and each one can be
+         ;; reviewed individually (code-review-commit-at-point)
+         (revs (and magit-review (nth 2 magit-review)))
          (diff-args (cond
                      ((eq arg 4) "--cached")
                      ((eq arg 16) (read-string "Diff since ref: " "HEAD"))
@@ -207,7 +242,12 @@ stops responding to G (full reload)."
           (oset pr host root)
           ;; oset is memory-only for these classes: persist the row
           ;; now so build-buffer's buffer-name lookup sees the state
-          (closql-insert (code-review-db) pr t))
+          (closql-insert (code-review-db) pr t)
+          ;; the log selection's commits ride the row as GitHub-shaped
+          ;; raw-infos commits.nodes: the standard Commits header
+          ;; section renders them unchanged
+          (when revs
+            (code-review-local--record-commits pr revs)))
         (code-review--build-buffer)))))
 
 ;;; The row class.  Every slot maps to a pullreq schema column:
@@ -217,6 +257,17 @@ stops responding to G (full reload)."
 (defclass code-review-local-diff (code-review-db-pullreq)
   ()
   "A local diff treated as a PR.  `state' is \"LOCAL\".")
+
+(cl-defmethod code-review-commit-diff-deferred ((obj code-review-local-diff))
+  "Get a LOCAL commit diff as an immediately resolved deferred.
+The stored `sha' (set by `code-review-commit-at-point' before this
+runs) is shown as a patch against its parent; \"SHA^!\" also
+covers root commits, which have no parent."
+  (deferred:succeed
+   `((message . ,(let ((default-directory
+                       (file-name-as-directory (oref obj host))))
+                   (magit-git-output "show" "--no-color" "--format="
+                                     (concat (oref obj sha) "^!")))))))
 
 ;;; Render machinery: mirror the forge classes so the standard
 ;;; build-buffer path (including full reload, G) works unchanged.
@@ -408,6 +459,77 @@ budget's finished-today scan.  Idempotent."
     (oset pr finished-at (current-time-string))
     (code-review-db-update pr)
     pr))
+
+(defun code-review-local--agent-pending-comments ()
+  "Pending AGENT comments of the current review.
+Same plist shape as `code-review-local--pending-comments' plus
+:internal-id (the dispatching command clears the drafts on
+success).  On LOCAL reviews every pending local comment is
+agent-bound by definition (there is no forge to submit to); on
+forge PRs only the nodes explicitly flagged `agent?' count."
+  (let ((pr (code-review-db-get-pullreq)))
+    (cl-loop for c in (oref pr raw-comments)
+             when (equal (a-get c 'state) "LOCAL COMMENT")
+             append (cl-loop for n in (a-get-in c '(comments nodes))
+                             when (and (or (a-get n 'agent?)
+                                           (code-review-db-local-pr-p))
+                                       (not (a-get n 'reply?)))
+                             collect (list :internal-id (a-get n 'internal-id)
+                                           :path (a-get n 'path)
+                                           :line (a-get n 'line)
+                                           :side (a-get n 'side)
+                                           :body (a-get n 'bodyText)
+                                           :diffhunk (a-get n 'diffHunk))))))
+
+;;;###autoload
+(defun code-review-agent-comments-send ()
+  "Send the pending AGENT comments of the CURRENT review to the agent.
+Works for external PR reviews too: the work item points the agent
+at the review's worktree (the forge checkout for external PRs),
+draft-not-push — the reviewer inspects the fixes.  The transport
+is `code-review-local-agent-dispatch-function' (agent-shell when
+wired); without one the work item lands in a buffer and the kill
+ring.  On a successful dispatch the comments are CLEARED (they
+became the agent's work item; the buffer re-renders without
+them); when no agent is wired they stay pending."
+  (interactive)
+  (let* ((comments (code-review-local--agent-pending-comments))
+         ;; the review buffer's worktree (buffer-local in review
+         ;; buffers); local reviews use the row's host, else fall
+         ;; back to the current default-directory
+         (repo (or (and (local-variable-p 'code-review-repo-worktree)
+                        code-review-repo-worktree)
+                   (ignore-errors
+                     (and (slot-boundp (code-review-db-get-pullreq) 'host)
+                          (file-name-as-directory
+                           (oref (code-review-db-get-pullreq) host))))
+                   default-directory)))
+    (if (null comments)
+        (user-error "No pending agent comments (C-c C-a writes one; C-c C-a on a pending comment toggles it)")
+      (let* ((prompt (code-review-local-agent--prompt comments repo))
+             (dispatched (and code-review-local-agent-dispatch-function
+                              (funcall code-review-local-agent-dispatch-function
+                                       prompt repo))))
+        (if dispatched
+            (progn
+              ;; the work item left: drop the drafts and re-render.
+              ;; A dispatch failure keeps them pending — nothing
+              ;; evaporates
+              (dolist (c comments)
+                (code-review-db-delete-raw-comment
+                 (plist-get c :internal-id)))
+              (code-review--build-buffer)
+              (message "code-review: %d finding(s) handed to the agent session (draft-not-push); comments cleared"
+                       (length comments)))
+          (kill-new prompt)
+          (with-current-buffer
+              (get-buffer-create "*Local Review Findings*")
+            (let ((inhibit-read-only t))
+              (erase-buffer)
+              (insert prompt)
+              (special-mode)))
+          (pop-to-buffer "*Local Review Findings*")
+          (message "code-review: no agent wired — the work item is in *Local Review Findings* and the kill ring; comments kept pending"))))))
 
 ;;;###autoload
 (defun code-review-local-finish ()

@@ -396,12 +396,22 @@ which is (beginning-of-buffer) at the start of the narrowing \
 
 (ert-deftest code-review-render/req-2026-11-05-001-shr-crash-degrades-to-raw-text ()
   "WHEN shr signals on a comment body THE SYSTEM SHALL log the failure \
-and insert the raw body as plain text instead of killing the render."
-  (let ((body "<p>particular body</p>"))
-    (with-temp-buffer
-      (cl-letf (((symbol-function 'shr-insert-document)
-                 (lambda (&rest _) (error "Beginning of buffer"))))
-        (code-review--insert-html body)
+and insert the raw body as plain text instead of killing the render.
+The log lands in a TEMP file: a deliberate crash must not write a
+fake failure into the user's real shared log every suite run."
+  (let ((body "<p>particular body</p>")
+        (logfile (make-temp-file "cr-render-log")))
+    (let ((code-review-log-file logfile))
+      (with-temp-buffer
+        (cl-letf (((symbol-function 'shr-insert-document)
+                   (lambda (&rest _) (error "Beginning of buffer"))))
+          (code-review--insert-html body)
+          (should (string-match-p "particular body" (buffer-string)))))
+      ;; the failure was logged (with the body snippet)
+      (with-temp-buffer
+        (insert-file-contents logfile)
+        (should (string-match-p "shr render failed (Beginning of buffer)"
+                                (buffer-string)))
         (should (string-match-p "particular body" (buffer-string)))))))
 
 ;;; req-2026-11-04-001: displayed-comment-save-preserves-review

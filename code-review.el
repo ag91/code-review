@@ -187,6 +187,9 @@ pending comments to the agent session and finishing the review."
      code-review-local-finish)
     ("a" "Agent: send pending comments to the AI session (draft-not-push)"
      code-review-local-comments-send)
+    ("A" "Write agent-only comment (C-c C-a)" code-review-comment-add-agent)
+    ("S" "Send agent comments: dispatch to the session, then clear"
+     code-review-agent-comments-send)
     ("s" "Log spent minutes manually" code-review-budget-log-minutes)]
    ["Buffer"
     ("w" "Open repo in Dired" code-review-repo-open-worktree)
@@ -228,6 +231,11 @@ there)."
    ("p" "Submit Replies" code-review-submit-only-replies)
    ("s c" "Single Comment, immediately sent" code-review-submit-single-top-level-comment)
    ("s C" "Single Diff Comment, immediately sent" code-review-submit-single-diff-comment-at-point)]
+  ["Agent session"
+   ("A" "Write agent-only comment (C-c C-a; never submitted to the forge)"
+    code-review-comment-add-agent)
+   ("S" "Send agent comments: dispatch to the session, then clear"
+    code-review-agent-comments-send)]
   ["Setters"
    ("s f" "Feedback" code-review-set-feedback)
    ("s r" "Reviewers" code-review-request-reviews)
@@ -268,6 +276,10 @@ there)."
     (suppress-keymap map t)
     (define-key map (kbd "r") 'code-review-transient-dispatch)
     (define-key map (kbd "RET") 'code-review-comment-add-or-edit)
+    ;; agent-only comment: never submitted to the forge, dispatchable
+    ;; with code-review-agent-comments-send (C-c C-a on a pending
+    ;; comment toggles its agent flag)
+    (define-key map (kbd "C-c C-a") 'code-review-comment-add-agent)
     ;; Use a robust worktree file visit that ignores inline review lines
     (define-key map (kbd "C-<return>") 'code-review-visit-worktree-file)
     (define-key map (kbd "C-RET") 'code-review-visit-worktree-file)

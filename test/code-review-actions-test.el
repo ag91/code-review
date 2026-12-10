@@ -222,4 +222,134 @@ submissions never fire it."
         (fset 'code-review-send-replies orig-replies)
         (kill-buffer buf)))))
 
+;; covers-fn: code-review-toggle-agent-comment
+(ert-deftest code-review-actions-test/toggle-agent-comment ()
+  "`code-review-db--toggle-agent-comment' flips the node's agent?
+flag and persists it; an unknown id returns nil without touching
+anything."
+  (code-review-test--with-db
+    (code-review-db--pullreq-create
+     (code-review-github-repo :owner "o" :repo "r" :number "1"))
+    (code-review-db--pullreq-raw-comments-update
+     `((author (login . "me"))
+       (state . "LOCAL COMMENT")
+       (comments (nodes ((internal-id . "id-1")
+                         (bodyText . "finding")
+                         (path . "a.py")
+                         (local? . t))))))
+    (should (eq (code-review-db--toggle-agent-comment "id-1") t))
+    (should (a-get
+             (car (a-get-in (car (code-review-db--pullreq-raw-comments))
+                            '(comments nodes)))
+             'agent?))
+    (should-not (code-review-db--toggle-agent-comment "id-1"))
+    (should-not (a-get
+                 (car (a-get-in (car (code-review-db--pullreq-raw-comments))
+                                '(comments nodes)))
+                 'agent?))
+    (should-not (code-review-db--toggle-agent-comment "missing"))))
+
+;; covers-fn: code-review-section-delete-comment
+(ert-deftest code-review-actions-test/delete-pending-comment-on-local-review ()
+  "C-c C-k deletes a pending local comment on a LOCAL review — a
+pure local operation, no forge guard (the phase-6 read-only
+guard wrongly refused it: pending comments are the local write
+path since phase 25b)."
+  (let ((repo (make-temp-file "cr-del-" t)))
+    (code-review-test--with-db
+      (let* ((obj (code-review-local-diff
+                   :owner "local" :repo "cr-del"
+                   :number 0 :url nil)))
+        (oset obj host repo)
+        (oset obj state "LOCAL")
+        (oset obj title "Delete test")
+        ;; mirror the real entrypoint's row fields: the re-render
+        ;; after the delete reads them (ref header, diff args...)
+        (oset obj base-ref-name "HEAD")
+        (oset obj head-ref-name "working tree")
+        ;; the re-render after the delete reads the row's diff
+        (oset obj raw-diff
+              (concat "diff --git a/lib.py b/lib.py\n"
+                      "index 1111111..2222222 100644\n"
+                      "--- a/lib.py\n+++ b/lib.py\n"
+                      "@@ -1 +1,2 @@\n def one():\n+    return 1\n"))
+        (code-review-db--pullreq-create obj)
+        (should (code-review-db-local-pr-p))
+        (code-review-db--pullreq-raw-comments-update
+         `((author (login . "me"))
+           (state . "LOCAL COMMENT")
+           (comments (nodes ((internal-id . "id-del")
+                             (bodyText . "finding")
+                             (path . "a.py")
+                             (local? . t))))))
+        (should (code-review-db--pullreq-raw-comments))
+        ;; drive the real command against a minimal review buffer
+        (let* ((pr (code-review-db-get-pullreq))
+               (buf (get-buffer-create (code-review-pr-buffer-name pr)))
+               (target (code-review-local-comment-section
+                        :internalId "id-del" :path "a.py"
+                        :msg "finding" :line-type "UNCHANGED")))
+          (with-current-buffer buf
+            (magit-section-mode)
+            (let ((inhibit-read-only t))
+              (magit-insert-section (code-review--root-section)
+                (magit-insert-section (code-review-local-comment-section target)
+                  (insert "finding"))))
+            ;; point must be ON the comment: the command reads the
+            ;; section at point (after the inserts point sits at eob)
+            (goto-char (point-min))
+            (code-review-section-delete-comment))
+          ;; the delete's rebuild drains asynchronously: never let it
+          ;; outlive the db reset (the sentinel-re-render lesson)
+          (let ((deadline (+ (float-time) 5)))
+            (while (and deferred:queue (< (float-time) deadline))
+              (sit-for 0.05)))
+          (kill-buffer buf)
+          (should-not (code-review-db--pullreq-raw-comments)))))))
+
+;; covers-fn: code-review--submit (agent exclusion)
+(ert-deftest code-review-actions-test/submit-skips-agent-comments ()
+  "The submit collector never picks up AGENT-flagged comments:
+they ride to the agent session, not to GitHub."
+  (code-review-test--with-db
+    (code-review-db--pullreq-create
+     (code-review-github-repo :owner "o" :repo "r" :number "1"))
+    (let* ((pr (code-review-db-get-pullreq))
+           (buff-name (code-review-pr-buffer-name pr))
+           (buf (get-buffer-create buff-name))
+           (captured nil)
+           (orig-send (symbol-function 'code-review-send-review))
+           (orig-replies (symbol-function 'code-review-send-replies))
+           (normal (code-review-local-comment-section
+                    :internalId "id-normal" :path "a.py"
+                    :position 3 :msg "ordinary finding"
+                    :line-type "UNCHANGED"))
+           (agent (code-review-local-comment-section
+                   :internalId "id-agent" :path "b.py"
+                   :position 5 :msg "agent finding"
+                   :line-type "UNCHANGED"
+                   :agent? t)))
+      (with-current-buffer buf
+        (magit-section-mode)
+        (let ((inhibit-read-only t))
+          (magit-insert-section (code-review--root-section)
+            (magit-insert-section (code-review-local-comment-section normal)
+              (insert "ordinary finding"))
+            (magit-insert-section (code-review-local-comment-section agent)
+              (insert "agent finding")))))
+      (fset 'code-review-send-review
+            (lambda (review-obj _callback) (setq captured review-obj)))
+      (fset 'code-review-send-replies #'ignore)
+      (unwind-protect
+          (progn
+            (code-review--submit "COMMENT" "note")
+            (should captured)
+            (let ((collected (oref captured local-comments)))
+              (should (= 1 (length collected)))
+              (should (equal (oref (-first-item collected) internal-id)
+                             "id-normal"))))
+        (fset 'code-review-send-review orig-send)
+        (fset 'code-review-send-replies orig-replies)
+        (kill-buffer buf)))))
+
 ;;; code-review-actions-test.el ends here

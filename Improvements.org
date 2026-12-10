@@ -6803,6 +6803,129 @@ Original spec:
   hot+viewed vs cold+viewed orderings flip), a beacon render
   test with the weighted string, no new harvests.
 
+* Phase 36 — Local review by commit (the log selection) :STATUS:done:
+
+DONE (2026-12-10).  A local review opened from a magit-log
+REGION (the combined-diff flow) now also records WHICH commits
+were selected:
+
+- =code-review-local--magit-log-args' / =--commit-args' return a
+  THREE-tuple =(DIFF-ARGS TITLE REVS)= now (REVS in log order,
+  newest first); the diff-range branch carries nil.
+- =code-review-local--record-commits' writes the commits onto the
+  row's raw-infos column DIRECTLY in the GitHub shape
+  =(commits (nodes (OBJ...)))= — deliberately NOT through
+  =code-review-db--pullreq-raw-infos-update', which stomps
+  =state'/=title'/=base-ref-name' (the LOCAL row's base-ref-name
+  IS the git diff args) from the empty infos.
+- The standard Commits header section then renders them
+  unchanged, and =code-review-commit-at-point' works on each row:
+  a new =cl-defmethod code-review-commit-diff-deferred' for
+  =code-review-local-diff' runs =git show SHA^!= (patch only;
+  the =^! form covers root commits) from the row's =host' dir,
+  resolved synchronously into a =deferred:succeed' so the forge
+  commit-buffer machinery is reused untouched.
+- GOTCHA hit twice: the backquote wrote =(nodes ,(mapcar ...))=
+  — one list level TOO DEEP (the documented fixture trap, this
+  time in production code): nodes' value must be the FLAT list of
+  node objects, so it is =(nodes ,@RESULT)=.  The a-get-in test
+  assertion caught it as =length = 1=.
+- GOTCHA: a =cl-defmethod= whose specializer class is defined
+  LATER in the same file kills the whole batch suite at load
+  ("Unknown specializer"): keep methods after their defclass.
+- GOTCHA: this deferred.el has =deferred:sync!= only (no
+  =deferred:sync=).
+
+* Design — Agent-flagged comments on external PRs :STATUS:done:
+
+The local-review comment machinery (raw-comments entries with
+state "LOCAL COMMENT", rendered inline, never submitted) extends
+to EXTERNAL PR reviews for comments the reviewer wants to route
+to their agent session instead of the author.
+
+DONE (2026-12-10):
+
+- MARKING: =code-review-comment-add-agent' (=C-c C-a= on a hunk
+  line) composes a comment flagged =agent?= at composition time
+  (dynamic =code-review-comment-agent?' consumed by the draft
+  section build and written to the raw-comment NODE as
+  =(agent? . t)=); =code-review-toggle-agent-comment' (=C-c C-a=
+  on a pending comment's section, via
+  =code-review-db--toggle-agent-comment') flips an existing
+  comment both ways.  The flag rides the node (NOT a new state
+  string): the fetch reconcile keeps the entry untouched and
+  nothing else must learn a third state.  The heading renders
+  =[AGENT] Comment for the agent (never submitted):' in the new
+  =code-review-agent-comment-heading' face.
+- NEVER SUBMITTED (the load-bearing invariant): the
+  =code-review--submit' collector skips =agent?= sections — they
+  ride to the agent session, not to GitHub.  The submit's
+  in-place sent-marker skips them too (their heading is not
+  "sent"; they stay pending until dispatched or deleted).
+- SEND: =code-review-agent-comments-send' collects the =agent?=
+  nodes (=code-review-local--agent-pending-comments', same plist
+  shape as the local walker) and reuses the local work-item
+  prompt, pointing the agent at the review's WORKTREE (the forge
+  checkout for external PRs, the repo for local diffs;
+  =code-review-repo-worktree' when buffer-local, else the row's
+  =host', else =default-directory').  Draft-not-push: the
+  reviewer inspects the fixes.  Dispatch via
+  =code-review-local-agent-dispatch-function' (nil = *Local
+  Review Findings* + kill ring, same as local).
+- GOTCHA (third sighting of the exact-class trap): =oref= of a
+  slot a class does not DEFINE signals =invalid-slot-name= —
+  =slot-boundp= does NOT protect (it only answers for slots that
+  exist).  Guard =agent?= reads with
+  =code-review-local-comment-section-p= first; reply sections
+  have no such slot.
+- FOLLOW-UP (2026-12-10): =C-c C-k= on a pending comment used to
+  user-error on local reviews ("read-only, no forge") — the
+  phase-6 guard was broader than its target.  Deleting a PENDING
+  local comment is pure-local (drop the raw-comment draft, re-
+  render) and is the local write path since 25b: both delete
+  commands dropped the =code-review-db-local-pr-p' guard (the
+  remote branch of K is unreachable on local reviews — they have
+  no remote sections).
+- GOTCHA (test-side, bit the user 2026-12-10): the batch suite
+  writes to the USER'S REAL shared log (=code-review-log-file'
+ lives under user-emacs-directory) — a degrade-path test that
+  deliberately crashes (shr stub, corrupt cache) logged a
+  realistic-looking failure into it EVERY RUN, and the user
+  burned time attributing their own session.  Degrade-path tests
+  must bind =code-review-log-file' to a temp file and, when the
+  logging IS the behavior, assert the log line (the shr test
+  now does both).
+- REGRESSION (2026-12-11, found by the user live): recording
+  commits made the LOCAL row's raw-infos NON-NIL, and
+  =insert-pr-description' renders whenever raw-infos is non-nil —
+  =(string-empty-p .bodyHTML)= crashed on the absent body
+  (char-or-string nil), killing the render via the deferred error
+  handler.  Local rows now render NO description section again,
+  and =is-empty?= is nil-tolerant (partial infos alists are legal
+  since the commits recording).  THE SUITE MISSED IT: the
+  end-to-end pump only waited for the raw-diff db WRITE, which
+  precedes the render, and the deferred error handler swallowed
+  the crash into the log — the pump now also asserts the review
+  BUFFER actually rendered.  Lesson: whenever a new db field
+  starts carrying data, audit EVERY =raw-infos' reader for
+  nil-tolerance (they were only ever exercised with all-or-nil
+  infos before).
+- UX PASS (2026-12-11, user feedback): the direct insert was
+  already bound (=C-c C-a= on a hunk line, from the mode map) but
+  undiscoverable — the transients now carry an "Agent session"
+  group: =A' (write agent-only comment) and =S'
+  (=code-review-agent-comments-send', which now CLEARS the
+  dispatched drafts on success — the comments became the agent's
+  work item; on the no-agent fallback they stay pending).  On
+  LOCAL reviews =S' collects ALL pending comments (they are
+  agent-bound by definition — there is no forge); on forge PRs
+  only the =agent?=-flagged ones.  Live buffers got the keymap
+  via the in-place =define-key' patch (the defvar-rebind
+  gotcha).
+- OPEN QUESTION (unchanged): whether agent comments should ALSO
+  be eligible to become criteria via =--from-comment' (the
+  strategies chain) without losing the agent flag.
+
 * References — phase research (phases 14-19: 2026-09-24; phase 20: 2026-09-28; phases 22-26: 2026-09-29)
 
 Sources consulted in the 2026-09-24 research sessions that

@@ -104,6 +104,12 @@ For internal usage only.")
   "Toggle if we should send the local comment immediately.
 For internal usage only.")
 
+(defvar code-review-comment-agent? nil
+  "Non-nil while composing an AGENT-only comment (never submitted).
+Bound by `code-review-comment-add-agent' around the composition;
+consumed when the draft local-comment section is built.  For
+internal usage only.")
+
 (defvar code-review-comment-suggestion? nil
   "Are you writing a code suggestion?.
 For internal usage only.")
@@ -400,6 +406,7 @@ other people's comments."
                                :start-side start-side
                                :start-line start-line
                                :line-type line-type
+                               :agent? code-review-comment-agent?
                                :send? code-review-comment-send?)))
           (setq code-review-comment-uncommitted local-comment)
           (if code-review-comment-suggestion?
@@ -409,6 +416,16 @@ other people's comments."
                   (forward-line -2)))
             (code-review-comment-add)))))))
 
+
+;;;###autoload
+(defun code-review-comment-add-agent ()
+  "Write a comment that will NEVER be submitted to the forge.
+The comment is stored as a pending AGENT comment and dispatchable
+to your agent session with `code-review-agent-comments-send'.
+Only pending comments can be agent-flagged."
+  (interactive)
+  (let ((code-review-comment-agent? t))
+    (code-review-comment-add-or-edit)))
 
 ;;;###autoload
 (defun code-review-comment-add-or-edit (&optional suggestion-code?)
@@ -493,6 +510,7 @@ duplicate the comment."
                                           (diffHunk)
                                           (outdated)
                                           (reply?)
+                                          (agent? . ,(oref obj agent?))
                                           (line-type . ,(oref obj line-type))
                                           (local? . t)))))))
 

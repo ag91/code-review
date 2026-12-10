@@ -633,11 +633,16 @@ section starts collapsed and carries the CI checks subtree."
   "Keymaps for description section.")
 (defun code-review-section-insert-pr-description ()
   "Insert PULL-REQUEST description."
-  (when-let (infos (code-review-db--pullreq-raw-infos))
+  ;; LOCAL rows have no forge description: raw-infos nil (or, since
+  ;; the review-by-commit phase, commits-only) must render NO
+  ;; description section, like before — and a PARTIAL infos alist
+  ;; (commits recorded, no body) must not crash string-empty-p
+  (when-let (infos (and (not (code-review-db-local-pr-p))
+                        (code-review-db--pullreq-raw-infos)))
     (let-alist infos
       (let* ((is-html? (when .bodyHTML t))
-             (is-empty? (and (string-empty-p .bodyHTML)
-                             (string-empty-p .bodyText)))
+             (is-empty? (and (or (null .bodyHTML) (string-empty-p .bodyHTML))
+                             (or (null .bodyText) (string-empty-p .bodyText))))
              (description-cleaned (if is-empty?
                                       "No description provided."
                                     (or .bodyHTML .bodyText)))
